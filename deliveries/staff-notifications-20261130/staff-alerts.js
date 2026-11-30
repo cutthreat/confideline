@@ -45,7 +45,7 @@
     { id: 'reserve', name: ['Олег Смирнов', 'Oleg Smirnov'], role: 'admin', duties: ['reserve'] },
   ].map(person => ({ ...person, binding: 'none', checked: false }));
 
-  if (['127.0.0.1', 'localhost'].includes(location.hostname) && query.get('staff') === '100') {
+  if (query.get('staff') === '100') {
     const names = [
       ['Алексей', 'Alexey'], ['Иван', 'Ivan'], ['Михаил', 'Mikhail'], ['Артём', 'Artem'],
       ['Павел', 'Pavel'], ['Никита', 'Nikita'], ['Виктор', 'Viktor'], ['Роман', 'Roman'],
