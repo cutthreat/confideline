@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+  <title>Колокольчик сотрудника — MakTaro</title>
+  <link rel="stylesheet" href="inter/inter.css">
+  <link rel="stylesheet" href="content/assets/5db5a641/css/bootstrap.css">
+  <link rel="stylesheet" href="content/assets/240980c3/css/font-awesome.min.css">
+  <link rel="stylesheet" href="content/assets/c789b936/css/admin.min.css">
+  <link rel="stylesheet" href="content/assets/c789b936/css/admin-header-v2.css">
+  <link rel="stylesheet" href="content/assets/c789b936/css/admin-sidebar-v1.css">
+  <style>
+    .staff-bell-item, .staff-bell-review { position: relative; }
+    .staff-bell-review summary {
+      position: relative; display: grid; place-items: center; cursor: pointer;
+      list-style: none; width: 44px; height: 50px; color: #fff; font-size: 16px;
+    }
+    .staff-bell-review summary::-webkit-details-marker { display: none; }
+    .staff-bell-review summary:hover, .staff-bell-review summary:focus-visible {
+      background: rgba(255,255,255,.12); outline: 2px solid #fff; outline-offset: -3px;
+    }
+    .staff-bell-count {
+      position: absolute; top: 5px; right: 4px; background: #c63444; color: #fff;
+      min-width: 16px; height: 16px; line-height: 16px; border-radius: 9px;
+      text-align: center; font-size: 10px; font-weight: 700;
+    }
+    .staff-bell-feed {
+      position: absolute; z-index: 1010; top: 49px; right: 0; min-width: 238px;
+      padding: 13px 16px; background: #fff; color: #314252;
+      border: 1px solid #d1dbe3; border-radius: 5px; box-shadow: 0 4px 20px #23334929;
+    }
+    .staff-bell-feed p { margin: 8px 0 0; }
+    .staff-bell-arrow {
+      position: absolute; z-index: 1009; right: 22px; top: 28px;
+      display: grid; width: 112px; height: 104px; pointer-events: none;
+    }
+    .staff-bell-arrow svg { width: 100%; height: 100%; overflow: visible; }
+    .staff-bell-legend {
+      position: absolute; top: 100px; right: 121px; width: max-content;
+      padding: 7px 11px; color: #7f1d2d; background: #fff; border: 1px solid #f0b9c0;
+      border-radius: 4px; font-size: 13px; font-weight: 600; pointer-events: none;
+    }
+    .staff-bell-review[open] ~ .staff-bell-arrow,
+    .staff-bell-review[open] ~ .staff-bell-legend { display: none; }
+    #staff-workplace .work-existing-metrics .small-box { min-height: 94px; border-radius: 4px; }
+    #staff-workplace .work-existing-metrics .small-box .icon { font-size: 54px; }
+    .staff-review-note { margin-top: 4px; }
+    @media (max-width: 767px) {
+      .staff-bell-item { display: inline-block !important; }
+      .staff-bell-feed { right: -120px; }
+      .staff-bell-legend { top: 85px; right: 12px; }
+      .staff-bell-arrow { width: 67px; height: 73px; }
+    }
+  </style>
+</head>
+<body class="skin-youdate fixed sidebar-mini">
+  <div class="wrapper">
+    <header class="main-header">
+      <a class="logo" aria-label="YouDate"><span class="logo-mini">YouDate</span><span class="logo-lg">YouDate</span></a>
+      <nav class="navbar navbar-static-top" aria-label="Панель администрирования">
+
+        <div class="navbar-custom-menu position-relative">
+          <form class="navbar-form navbar-search pull-left hidden-xs header-search" aria-hidden="true">
+            <div class="input-group">
+              <input class="form-control header-search-query" type="text" placeholder="Поиск" tabindex="-1" readonly>
+              <span class="input-group-btn"><button class="btn btn-primary header-search-btn" type="button" tabindex="-1"><i class="fa fa-search" aria-hidden="true"></i></button></span>
+            </div>
+          </form>
+          <ul class="nav navbar-nav">
+            <li class="staff-bell-item">
+              <details class="staff-bell-review">
+                <summary aria-label="Уведомления сотрудников, один новый сигнал">
+                  <i class="fa fa-bell-o" aria-hidden="true"></i>
+                  <span class="staff-bell-count" aria-hidden="true">1</span>
+                </summary>
+                <div class="staff-bell-feed">
+                  <strong>Уведомления сотрудников</strong>
+                  <p>Сбой платной консультации · разговор №412</p>
+                </div>
+              </details>
+                <span class="staff-bell-arrow" aria-hidden="true">
+                  <svg viewBox="0 0 112 104">
+                    <path d="M7 96 108 5 M94 8 108 5 104 20" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M7 96 108 5 M94 8 108 5 104 20" fill="none" stroke="#cf2338" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </span>
+                <span class="staff-bell-legend" aria-hidden="true">Колокольчик сотрудника</span>
+            </li>
+            <li class="dropdown user user-menu"><a class="dropdown-toggle"><span class="admin-user-trigger-avatar" data-work-initial>М</span><span class="admin-user-trigger-text" data-work-user>Марина Волкова</span><i class="caret" aria-hidden="true"></i></a></li>
+          </ul>
+        </div>
+      </nav>
+    </header>
+    <aside class="main-sidebar admin-sidebar-modern" id="staff-workplace-menu" aria-label="Администрирование">
+      <section class="sidebar">
+        <ul class="sidebar-menu">
+          <li class="active"><a><i class="fa fa-cog" aria-hidden="true"></i><span>Главное</span></a></li>
+          <li class="header">СОДЕРЖИМОЕ</li>
+          <li data-admin-only><a><i class="fa fa-users" aria-hidden="true"></i><span>Пользователи</span></a></li>
+          <li><a><i class="fa fa-user-circle-o" aria-hidden="true"></i><span>Партнёры</span></a></li>
+          <li><a><i class="fa fa-credit-card" aria-hidden="true"></i><span>Финансы</span></a></li>
+          <li><a><i class="fa fa-hand-paper-o" aria-hidden="true"></i><span>Поддержка</span></a></li>
+          <li><a><i class="fa fa-line-chart" aria-hidden="true"></i><span>Аналитика</span></a></li>
+          <li data-work-menu="agent" class="treeview"><a><i class="fa fa-envelope" aria-hidden="true"></i><span>Диалоги</span></a>
+          </li>
+          <li class="header" data-admin-only>СИСТЕМА</li>
+          <li data-admin-only><a href="index.html?review=9&amp;tab=rules"><i class="fa fa-cog" aria-hidden="true"></i><span>Настройки</span></a></li>
+        </ul>
+      </section>
+    </aside>
+    <main class="content-wrapper" id="staff-workplace">
+<section class="content-header">
+      <h1>Главное</h1>
+      <ol class="breadcrumb"><li class="active"><i class="fa fa-dashboard" aria-hidden="true"></i> Главное</li></ol>
+    </section>
+    <section class="content work-home">
+      <div class="row work-existing-metrics">
+        <div class="col-lg-3 col-sm-6"><div class="small-box bg-green"><div class="inner"><h3>248</h3><p>ПОЛЬЗОВАТЕЛИ</p></div><div class="icon"><i class="fa fa-users" aria-hidden="true"></i></div></div></div>
+        <div class="col-lg-3 col-sm-6"><div class="small-box bg-purple"><div class="inner"><h3>12</h3><p>ОНЛАЙН</p></div><div class="icon"><i class="fa fa-signal" aria-hidden="true"></i></div></div></div>
+        <div class="col-lg-3 col-sm-6"><div class="small-box bg-blue"><div class="inner"><h3>96</h3><p>ФОТОГРАФИИ</p></div><div class="icon"><i class="fa fa-picture-o" aria-hidden="true"></i></div></div></div>
+        <div class="col-lg-3 col-sm-6"><div class="small-box bg-yellow"><div class="inner"><h3>3</h3><p>ФОТО ДЛЯ ПРОВЕРКИ</p></div><div class="icon"><i class="fa fa-camera" aria-hidden="true"></i></div></div></div>
+      </div>
+    <p class="staff-review-note">Нажмите колокольчик, чтобы увидеть пример срочного сигнала. <a href="index.html?review=9&amp;tab=rules">Настройки уведомлений</a></p>
+    </section>
+</main>
+  </div>
+</body>
+</html>
