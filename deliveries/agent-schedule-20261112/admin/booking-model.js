@@ -3,7 +3,7 @@
 
  const scenario = new URLSearchParams(location.search).get('scenario') || 'default';
  const transferScenario = ['transfer-free','transfer-conflict','transfer-multiple'].includes(scenario);
- const key = 'confideline-shared-agent-schedule-20261112-v3' + (transferScenario ? '-' + scenario + '-v1' : ['active-session','client-conflict','two-bookings','schedule-exception'].includes(scenario) ? '-' + scenario + '-20261113b' : '');
+ const key = 'confideline-shared-agent-schedule-20261112-v3' + (transferScenario ? '-' + scenario + '-v1' : ['active-session','client-conflict','two-bookings','schedule-exception','no-show','repeat-no-show'].includes(scenario) ? '-' + scenario + '-20261113b' : '');
  const partnerSample = scenario.startsWith('partner195');
  const noProfiles = scenario.startsWith('partner-moderator');
  const otherView = new URLSearchParams(location.search).get('demoAgent') === 'kristy';
@@ -17,7 +17,7 @@
   return Math.min(duration,policy.advanceUnit==='minutes'?minimum:Math.max(minimum,duration*Number(policy.advancePercent??20)/100));
  }
  function readPolicy() {
-  let raw={};try {raw=JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat'+settingsSuffix))||{};} catch (_) {}
+  let raw={};try {const shared=['no-show','repeat-no-show'].includes(scenario)?JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat'))||{}:{};raw={...shared,...(JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat'+settingsSuffix))||{})};} catch (_) {}
   const number=(key,fallback,min=1,max=Number.MAX_SAFE_INTEGER)=>{
    if(raw[key]==null||String(raw[key]).trim()==='')return fallback;
    const value=Number(raw[key]);return Number.isFinite(value)&&value>=min&&value<=max?value:fallback;
@@ -31,7 +31,7 @@
    advanceMinutes:number('advanceMinutes',3),paymentDeadlineMinutes:number('paymentDeadlineMinutes',30),
    fullRefundHours:number('fullRefundHours',12,0),lateCancelPercent:number('lateCancelPercent',50,0,100),
    latePaymentGraceMinutes:number('latePaymentGraceMinutes',30,0),noShowMinutes:number('noShowMinutes',10,0),
-   reviewHours:number('reviewHours',24),rescheduleHours:number('rescheduleHours',24),
+   noShowProtection:number('noShowProtection',1,0,1),noShowThreshold:number('noShowThreshold',2,1),noShowWindowDays:number('noShowWindowDays',30,1),reviewHours:number('reviewHours',24),rescheduleHours:number('rescheduleHours',24),
    agentReminderMinutes:15,adminEscalationMinutes:25,bufferMinutes:5,confirmationMode:approval==='agent'?'manual':'auto',prepaymentMode:['no','none','start'].includes(funding)?'no':funding==='full'?'full':'advance',responseAlertHours:number('responseAlertHours',24),
    conflictEscalationMinutes:number('conflictEscalationMinutes',60),
    paymentReviewMinutes:number('paymentReviewMinutes',60),reminderFirstHours:number('reminderFirstHours',24),clientThird:number('clientThird',10,0),agentFirst:number('agentFirst',30,0),agentSecond:number('agentSecond',10,0),
@@ -218,7 +218,14 @@
    entries.push({id:110,client:'Анна С.',profile:'alisa',date:firstDate,time:'12:00',state:'confirmed',deadline:'Встреча подтверждена',history:['Встреча подтверждена.'],paymentMode:'after-confirmation',acceptedPrice:12,advancePaid:true,advanceAmount:72,previewClient:true,policySnapshot:readPolicy()});
    entries.push({id:111,client:'Анна С.',profile:'alisa',date:nextDate,time:'16:00',state:'confirmed',deadline:'Встреча подтверждена',history:['Встреча подтверждена.'],paymentMode:'after-confirmation',acceptedPrice:18,advancePaid:true,advanceAmount:108,previewClient:true,policySnapshot:readPolicy()});
   }
-  return {agent, profiles, entries, interests, firstDate, paymentMode, otherAgent, liveSession};
+
+  if(['no-show','repeat-no-show'].includes(scenario)){
+   entries.length=0;otherAgent.entries.length=0;
+   const stamp=now(Date.now()-15*60000),policySnapshot={...readPolicy(),slotMinutes:30};
+   if(scenario==='no-show')entries.push({id:4601,client:'Анна С.',clientId:'preview-client',profile:'alisa',date:stamp.slice(0,10),time:stamp.slice(11,16),durationMinutes:30,state:'confirmed',previewClient:true,confirmationMode:'auto',prepaymentMode:'full',paymentMode:'after-confirmation',acceptedPrice:10,advanceAmount:300,advancePaid:true,paidAt:Date.now()-3600000,agentAcceptedAt:Date.now()-7200000,agentAvailable:true,clientPresent:false,serviceProvided:false,policySnapshot,deadline:'Встреча началась 15 минут назад',history:['Сумма 300 кредитов зарезервирована. Агент доступен, клиент не подключился, услуга не начата.']});
+   else [5,15].forEach((days,index)=>{const when=now(Date.now()-days*86400000);const decision={status:'confirmed',reason:'client-absent',note:'Администратор сверил доступность агента и отсутствие клиента и услуги.',decidedAt:atTime(when.slice(0,10),'12:00')+2*3600000,retainedAmount:index?0:30,refundAmount:index?0:270,percent:index?0:50,supportId:'NS-'+(4610+index)};entries.push({id:4610+index,client:'Анна С.',clientId:'preview-client',profile:index?'talia':'alisa',date:when.slice(0,10),time:'12:00',durationMinutes:30,state:'completed',previewClient:true,prepaymentMode:index?'no':'full',advancePaid:!index,advanceAmount:index?0:300,noShowRefundedAmount:index?0:270,retainedAmount:index?0:30,refundAmount:index?0:270,refundStatus:index?'none':'complete',acceptedPrice:10,policySnapshot,noShowReview:decision,noShowDecision:decision,history:[index?'Неявка клиента подтверждена. Удержание 0: предоплаты не было.':'Неявка подтверждена. Из резерва 300 удержано 30 (50% стандартного аванса 60), возвращено 270.']});});
+  }
+  return {agent, profiles, entries, interests, firstDate, paymentMode, otherAgent, liveSession,...(scenario==='no-show'?{previewBalance:700}:scenario==='repeat-no-show'?{previewBalance:970}:{})};
  }
 
  let fallback;
@@ -236,7 +243,6 @@
  }
  const originalHoldUntil = booking => booking.state === 'pending' ? booking.deadlineAt : booking.state === 'processing' ? booking.holdUntil : null;
  function expire(booking, at) {
-  if(booking.state==='review'&&booking.reviewDeadlineAt&&at>=booking.reviewDeadlineAt){booking.state='cancelled';booking.refundStatus='complete';booking.refundAmount=booking.advancePaid?(booking.advanceAmount||0):0;booking.deadline='24 часа без решения — полный возврат';booking.history.push(booking.deadline);return true;}
   const due=originalHoldUntil(booking);
   if(due&&at>=due){
    booking.deadline=booking.state==='pending'?'Срок ответа истёк':'Срок оформления истёк';
@@ -272,7 +278,6 @@
   for(const booking of records){
    if(booking.state==='processing'&&!booking.agentAcceptedAt){booking.agentAcceptedAt=at;changed=true;}
    if(booking.state==='pending'&&!booking.requestedAt){booking.requestedAt=at;booking.confirmationMode='manual';changed=true;}
-   if(booking.state==='review'&&!booking.reviewDeadlineAt){booking.reviewAt=at;booking.reviewDeadlineAt=at+24*3600000;changed=true;}
    if(!booking.policySnapshot?.slotMinutes){
     booking.policySnapshot={...booking.policySnapshot,slotMinutes:30};
     changed=true;
@@ -289,7 +294,7 @@
    }
    used.add(booking.id);
   }
-  for (const booking of state.entries) {const reviewing=booking.state==='review';if(expire(booking,at)){changed=true;if(reviewing&&booking.refundAmount&&Number.isFinite(state.previewBalance))state.previewBalance+=booking.refundAmount;}}
+  for(const owner of [root,root.otherAgent])for(const booking of owner.entries){if(reconcileNoShow(owner,booking,at))changed=true;if(expire(booking,at))changed=true;}
   if (changed) { settleAcceptedProposals(state,at); writeRoot(root); }
   return state;
  }
@@ -404,7 +409,7 @@
   const meetingAt = atTime(booking.date,booking.time);
   if (meetingAt <= Date.now()) {
    if (booking.state !== 'confirmed') return [];
-   const result = !booking.delayed && !booking.transferConflict && Date.now() >= meetingAt + (booking.policySnapshot?.noShowMinutes ?? readPolicy().noShowMinutes) * 60 * 1000 ? ['no-show'] : [];
+   const result = noShowEligible(read(),booking,Date.now()) ? ['no-show'] : [];
    if (!booking.proposal?.acceptedAt && (booking.proposal || (booking.policySnapshot?.rescheduleMode ?? readPolicy().rescheduleMode)==='consent')) result.push(booking.proposal ? 'withdraw' : 'reschedule');
    if(booking.transferConflict&&!booking.transferConflict.resolvedAt)result.push('cancel');
    return result;
@@ -482,12 +487,7 @@
    booking.proposal = null;
    booking.history.push('Предложение переноса отозвано.');
   } else if (action === 'no-show') {
-   booking.state = 'review';
-   booking.reviewAt=at;
-   booking.reviewDeadlineAt=at+24*3600000;
-   booking.proposal = null;
-   booking.deadline = 'Ожидает проверки';
-   booking.history.push('Возможная неявка передана на проверку.');
+   startNoShowReview(booking,at);
   }
   write(state);
   return {state};
@@ -745,7 +745,10 @@
   const state=readForProfile(profileId), profile=state.profiles.find(item=>item.id===profileId);
   if(!profile) return {error:'Эксперт не назначен агенту. Выберите другую анкету.'};
   const policyOptions=readPolicy();options={confirmationMode:policyOptions.confirmationMode,prepaymentMode:policyOptions.prepaymentMode,...options};
-  const durationMinutes=Number(options.durationMinutes||30), confirmationMode=['manual','agent'].includes(options.confirmationMode)?'manual':'auto', prepaymentMode=['no','none'].includes(options.prepaymentMode)?'no':options.prepaymentMode==='full'?'full':'advance';
+  const durationMinutes=Number(options.durationMinutes||30), confirmationMode=['manual','agent'].includes(options.confirmationMode)?'manual':'auto';
+  let prepaymentMode=['no','none'].includes(options.prepaymentMode)?'no':options.prepaymentMode==='full'?'full':'advance';
+  const requestedPrepaymentMode=prepaymentMode,protection=noShowProtectionForClient(options.clientId||'preview-client');
+  if(prepaymentMode==='no'&&protection.active)prepaymentMode='advance';
   const start=minutes(value), meeting=atTime(date,value), due=deadline(state.agent,Date.now(),meeting);
   const eligible=bookingEligibility(state.agent,date,start,{durationMinutes,confirmationMode,prepaymentMode});
   if(eligible.error||!Number.isFinite(meeting)||meeting<=Date.now()||(confirmationMode==='manual'&&!due)||!canRequest(state.agent,date)||availability(state.agent,null,date,start,durationMinutes)||occupied(state.entries,date,start,null,durationMinutes).length||substitutionConflict(state,date,start,null,durationMinutes))
@@ -757,7 +760,7 @@
   if(owned.length>=3)return {error:'У вас уже три активные записи. Откройте свои записи, чтобы изменить время.'};
   if(owned.some(row=>row.date===date&&minutes(row.time)<start+durationMinutes&&minutes(row.time)+bookingLength(row)>start))return {error:'На это время у вас уже есть встреча.'};
   const booking={id:Math.max(0,...[...root.entries,...root.otherAgent.entries].map(item=>Number(item.id)||0))+1, client:'Анна С.',
-   profile:profileId,date,time:value,durationMinutes,confirmationMode,prepaymentMode,requestedAt:Date.now(),state:'pending',deadlineAt:due,deadline:'Ответить до '+displayDeadline.format(due||Date.now()),
+   profile:profileId,clientId:options.clientId||'preview-client',requestedPrepaymentMode,noShowProtectionApplied:requestedPrepaymentMode==='no'&&prepaymentMode==='advance',date,time:value,durationMinutes,confirmationMode,prepaymentMode,requestedAt:Date.now(),state:'pending',deadlineAt:due,deadline:'Ответить до '+displayDeadline.format(due||Date.now()),
    history:['Заявка получена. Окно удержано.'],paymentMode:policySnapshot.paymentMode||state.paymentMode,policySnapshot,acceptedPrice:profile.price??10,previewClient:true};
   if(confirmationMode==='auto'){confirmRequest(booking,Date.now(),state.paymentMode);booking.history.push('Автоматически принято по утверждённому графику.');}
   state.entries.push(booking); writeForProfile(state,profileId); return {state,booking};
@@ -820,17 +823,87 @@
    if(!b.staffIssue||!replacementCandidates(b).some(x=>x.id===values.agent))return {error:'Подходящий свободный агент больше недоступен.'};
    b.substituteAgent=values.agent;b.staffIssue=false;b.history.push('Администратор подтвердил разовую подмену: '+values.agent+'. Анкета, время и оплата сохранены.');
   }else if(action==='wait'){if(!b.staffIssue)return {error:'Ожидание уже не требуется.'};b.history.push('Администратор оставил встречу в ожидании подмены.');}
-  else if(action==='refund'){
-   if(!b.staffIssue&&b.state!=='review')return {error:'Основание для полного возврата изменилось.'};
+  else if(action==='client-arrived'){
+   const result=markNoShowArrival(state,b,at);if(result.error)return result;
+  }else if(action==='refund'){
+   if(b.state==='review'||b.noShowReview)return {error:'Укажите результат и причину в разборе неявки.'};
+   if(!b.staffIssue)return {error:'Основание для полного возврата изменилось.'};
    b.refundAmount=b.advancePaid?(b.advanceAmount||0):0;b.refundStatus=b.advancePaid?'complete':'none';b.state='cancelled';b.staffIssue=false;b.deadline='Отменена с полным возвратом';b.history.push(b.deadline);
    if(Number.isFinite(state.previewBalance))state.previewBalance+=b.refundAmount;
-  }else if(action==='review'){
-   if(adminRole()!=='admin'||b.state!=='review')return {error:'Неявку проверяет только администратор.'};
-   const percent=Number(values.percent);if(!values.note?.trim()||!Number.isFinite(percent)||percent<0||percent>100)return {error:'Укажите результат проверки и удержание от 0 до 100% аванса.'};
-   b.retainedAmount=Math.round((b.advancePaid?(b.advanceAmount||0):0)*percent)/100;b.refundAmount=(b.advancePaid?(b.advanceAmount||0):0)-b.retainedAmount;b.refundStatus=b.advancePaid?'complete':'none';b.state='completed';b.deadline='Неявка проверена администратором';b.history.push(b.deadline+': '+values.note+'. Удержано '+percent+'% аванса.');
-   if(Number.isFinite(state.previewBalance))state.previewBalance+=b.refundAmount;
+  }else if(['review','reverse-no-show'].includes(action)){
+   const result=decideNoShow(state,b,action,values,at);if(result.error)return result;
   }else return {error:'Неизвестное действие.'};
   write(state);return {state,booking:b};
+ }
+
+
+ const money=value=>Math.round(Math.max(0,Number(value)||0)*100)/100;
+ function standardNoShowAdvance(b){return money(bookingAdvance(bookingLength(b),b.policySnapshot||{})*(b.acceptedPrice||0));}
+ function noShowPaidAmount(b){return b.prepaymentMode!=='no'&&b.advancePaid?money(b.advanceAmount):0;}
+ function noShowEligible(state,b,at){
+  const started=atTime(b.date,b.time),policy=readPolicy();
+  const live=state.liveSession&&state.liveSession.profile===b.profile&&state.liveSession.active;
+  return b.state==='confirmed'&&!b.noShowReview&&at>=started+policy.noShowMinutes*60000&&b.agentAvailable===true&&!b.staffIssue&&!state.agent.absentDates?.includes(b.date)&&b.clientPresent!==true&&!b.clientJoinedAt&&!b.serviceStartedAt&&!b.serviceProvided&&!b.serviceCompletedAt&&!(b.paidServiceCredits>0)&&!live;
+ }
+ function startNoShowReview(b,at){
+  b.state='review';b.reviewAt=at;b.reviewDeadlineAt=atTime(b.date,b.time)+(b.policySnapshot?.reviewHours??readPolicy().reviewHours)*3600000;b.proposal=null;
+  b.noShowReview={status:'pending',reason:'',note:'',retainedAmount:0,refundAmount:0,supportId:'NS-'+b.id,openedAt:at};
+  b.deadline='Возможная неявка — проверка до '+displayDeadline.format(b.reviewDeadlineAt);b.history.push('Через 10 минут отсутствия клиента при доступном агенте и без оказанной услуги начата проверка. Неявка пока не доказана, удержания нет.');
+ }
+ function settleNoShowMoney(state,b,retained){
+  const paid=noShowPaidAmount(b),already=money(b.noShowRefundedAmount??(b.refundStatus==='complete'?b.refundAmount:0));
+  retained=money(retained);if(retained>money(paid-already))return {error:'Уже возвращённые средства повторно удержать нельзя. Проверьте прежнее решение.'};
+  const refund=money(paid-retained),delta=money(refund-already);
+  if(delta&&Number.isFinite(state.previewBalance))state.previewBalance=money(state.previewBalance+delta);
+  b.noShowRefundedAmount=refund;b.retainedAmount=retained;b.refundAmount=refund;b.refundStatus=paid?'complete':'none';b.reserveReleasedAt??=Date.now();
+  return {retainedAmount:retained,refundAmount:refund,returnedDifference:delta};
+ }
+ function reconcileNoShow(state,b,at){
+  let changed=false;
+  if(noShowEligible(state,b,at)){startNoShowReview(b,at);changed=true;}
+  if(b.state==='review'||['pending','appealed'].includes(b.noShowReview?.status)){
+   const deadline=atTime(b.date,b.time)+(b.policySnapshot?.reviewHours??readPolicy().reviewHours)*3600000;
+   if(b.reviewDeadlineAt!==deadline){b.reviewDeadlineAt=deadline;changed=true;}
+   if(!b.noShowReview){b.noShowReview={status:'pending',reason:'',note:'',retainedAmount:0,refundAmount:0,supportId:'NS-'+b.id};changed=true;}
+   if(b.noShowReview.status==='pending'&&at>=deadline){
+    const settled=settleNoShowMoney(state,b,0);b.noShowReview={...b.noShowReview,...settled,status:'expired',reason:'deadline',note:'Срок проверки истёк: полный возврат, неявка не засчитана.',expiredAt:at};b.noShowDecision=b.noShowReview;b.state='cancelled';b.deadline='24 часа от начала без решения — полный возврат';b.history.push(b.deadline);changed=true;
+   }
+  }
+  return changed;
+ }
+ function decideNoShow(state,b,action,values,at){
+  if(adminRole()!=='admin')return {error:'Неявку и апелляцию рассматривает только администратор.'};
+  if(!values.note?.trim())return {error:'Укажите причину и результат проверки.'};
+  if(action==='reverse-no-show'){
+   if(!['confirmed','appealed'].includes(b.noShowReview?.status))return {error:'Нет решения о неявке для отмены.'};
+   const settled=settleNoShowMoney(state,b,0);if(settled.error)return settled;
+   b.noShowReview={...b.noShowReview,...settled,status:'reversed',reason:'insufficient-evidence',note:values.note.trim(),reversedAt:at};b.noShowDecision=b.noShowReview;b.state='completed';b.deadline='Ошибочное решение отменено';b.history.push('Администратор отменил решение о неявке: '+values.note+'. Возвращена разница '+settled.returnedDifference+' кредитов.');return {};
+  }
+  if(!['pending','appealed'].includes(b.noShowReview?.status)||(b.noShowReview.status==='pending'&&at>=b.reviewDeadlineAt))return {error:'Проверка уже закрыта или срок истёк.'};
+  const reason=values.reason,percent=b.noShowReview.status==='appealed'?Number(b.noShowReview.percent??0):Number(values.percent??0);
+  if(!['client-absent','technical','client-present','insufficient-evidence'].includes(reason)||!Number.isFinite(percent)||percent<0||percent>100)return {error:'Выберите результат и удержание от 0 до 100% стандартного аванса.'};
+  const retained=reason==='client-absent'?Math.min(noShowPaidAmount(b),Math.floor(standardNoShowAdvance(b)*percent+1e-8)/100):0;
+  const settled=settleNoShowMoney(state,b,retained);if(settled.error)return settled;
+  b.noShowReview={...b.noShowReview,...settled,status:reason==='client-absent'?'confirmed':'reversed',reason,note:values.note.trim(),decidedAt:at,percent:reason==='client-absent'?percent:0};b.noShowDecision=b.noShowReview;b.state='completed';b.deadline=reason==='client-absent'?'Неявка подтверждена администратором':'Неявка не подтверждена — полный возврат';b.history.push(b.deadline+': '+values.note+'. Удержано '+retained+' кредитов из стандартного аванса '+standardNoShowAdvance(b)+'.');return {};
+ }
+
+ function markNoShowArrival(state,b,at){
+  if(adminRole()!=='admin')return {error:'Подключение в ходе проверки отмечает администратор.'};
+  if(b.state!=='review'||b.noShowReview?.status!=='pending'||at>=atTime(b.date,b.time)+bookingLength(b)*60000||b.agentAvailable!==true)return {error:'Встреча уже закрыта или время записи закончилось.'};
+  b.clientPresent=true;b.clientJoinedAt=at;b.noShowReview={...b.noShowReview,status:'reversed',reason:'client-present',note:'Клиент подключился; встречу можно провести в оставшееся время.',decidedAt:at};b.noShowDecision=b.noShowReview;b.state='confirmed';b.deadline='Клиент подключился — доступно оставшееся время встречи';b.history.push(b.deadline);return {};
+ }
+
+ function clientAppealNoShow(id,profileId,values={}){
+  const state=readForProfile(profileId),b=state.entries.find(b=>b.id===Number(id)&&b.profile===profileId&&b.previewClient);
+  if(!b||b.noShowReview?.status!=='confirmed'||b.noShowReview.appealedAt)return {error:'Нет подтверждённого решения для апелляции.'};
+  if(!values.note?.trim())return {error:'Укажите, почему вы оспариваете решение.'};
+  b.noShowReview={...b.noShowReview,status:'appealed',appealedAt:Date.now(),appealNote:values.note.trim()};b.noShowDecision=b.noShowReview;b.state='review';b.history.push('Клиент подал апелляцию: '+values.note+'. До решения апелляции случай не учитывается в защите бронирования.');reconcileNoShow(state,b,Date.now());writeForProfile(state,profileId);return {state,booking:b};
+ }
+ function noShowProtectionForClient(clientId='preview-client'){
+  read();const root=readRoot(),policy=readPolicy(),at=Date.now(),from=at-policy.noShowWindowDays*86400000;
+  const cases=[...(root?.entries||[]),...(root?.otherAgent?.entries||[])].filter(b=>(b.clientId||(b.previewClient?'preview-client':b.client))===clientId&&b.noShowReview?.status==='confirmed'&&b.noShowReview.reason==='client-absent'&&atTime(b.date,b.time)>from&&atTime(b.date,b.time)<=at);
+  const count=cases.length,expiry=cases.map(b=>atTime(b.date,b.time)+policy.noShowWindowDays*86400000).sort((a,b)=>b-a),expiresAt=count>=policy.noShowThreshold?expiry[policy.noShowThreshold-1]:null;
+  return {active:Boolean(policy.noShowProtection)&&count>=policy.noShowThreshold,count,threshold:policy.noShowThreshold,windowDays:policy.noShowWindowDays,expiresAt};
  }
 
  function substitutionConflict(state,date,start,ignoreId,length){
@@ -849,12 +922,12 @@
   return [{id:otherView?'saffettr':'Kristy',name:otherView?'saffettr':'Kristy'}];
  }
  function responseStage(state,b){if(b.state!=='pending')return '';const start=b.requestedAt||Date.now(),meeting=atTime(b.date,b.time),at=Date.now();const escalation=deadline(state.agent,start,meeting,25),reminder=deadline(state.agent,start,meeting,15);return escalation&&at>=escalation?'25 рабочих минут: заявка передана администратору':reminder&&at>=reminder?'15 рабочих минут: напоминание агенту':'Ответ агента — до 30 рабочих минут';}
- function reserveState(b){const until=atTime(b.date,b.time),at=Date.now();return b.state==='confirmed'&&until-at<=10*60000&&until+bookingLength(b)*60000>at?{places:1,total:readPolicy().paidCapacity}:null;}
+ function reserveState(b){const until=atTime(b.date,b.time),at=Date.now(),holding=b.state==='confirmed'||(b.state==='review'&&b.noShowReview?.status==='pending');return holding&&until-at<=10*60000&&until+bookingLength(b)*60000>at?{places:1,total:readPolicy().paidCapacity}:null;}
 
  function link(page, hash) {
   const scenario = new URLSearchParams(location.search).get('scenario');
   const query=new URLSearchParams();if(scenario)query.set('scenario',scenario);if(otherView)query.set('demoAgent','kristy');
   return page + (query.toString()?'?'+query.toString():'') + '#' + hash;
  }
- window.BookingPreview = {bookingPolicy:readPolicy,bookingAdvance,responseStage,bookingEligibility,clientPayBooking,clientCancelBooking,booking46Action,replacementCandidates,adminRole,canAdminEdit,reserveState,expertId,partnerName,otherView,get slotLength(){return slotLength;},labels,now,today,addDays,minutes,time,clone,same,active,bookingLength,bookingConflicts,visibleStatus,holdDescription,proposalDeadline,proposalDescription,needsOutcomeCheck,effective,availability,occupied,alternatives,dayRows,calendarEvents,calendarBookings,scheduleConflicts,actions,read,readPolicy,readForProfile,watch,perform,answerReschedule,approveRescheduleException,saveSchedule,savePrice,addProfile,removeProfile,hasLiveSession,emergencyRemove,clientDelayAction,resetClientConflict,inspectTransfer,transferProfile,addCity,defaultInterests,deadline,requestBooking,requestBookedStart,cancelOwnRequest,canRequest,weekOf,getWeek,changeWeek,pauseBookings,plainSchedule,link};
+ window.BookingPreview = {clientAppealNoShow,noShowProtectionForClient,standardNoShowAdvance,bookingPolicy:readPolicy,bookingAdvance,responseStage,bookingEligibility,clientPayBooking,clientCancelBooking,booking46Action,replacementCandidates,adminRole,canAdminEdit,reserveState,expertId,partnerName,otherView,get slotLength(){return slotLength;},labels,now,today,addDays,minutes,time,clone,same,active,bookingLength,bookingConflicts,visibleStatus,holdDescription,proposalDeadline,proposalDescription,needsOutcomeCheck,effective,availability,occupied,alternatives,dayRows,calendarEvents,calendarBookings,scheduleConflicts,actions,read,readPolicy,readForProfile,watch,perform,answerReschedule,approveRescheduleException,saveSchedule,savePrice,addProfile,removeProfile,hasLiveSession,emergencyRemove,clientDelayAction,resetClientConflict,inspectTransfer,transferProfile,addCity,defaultInterests,deadline,requestBooking,requestBookedStart,cancelOwnRequest,canRequest,weekOf,getWeek,changeWeek,pauseBookings,plainSchedule,link};
 })();

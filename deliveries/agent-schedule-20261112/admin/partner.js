@@ -480,16 +480,25 @@
    if(model.adminRole()==='admin')html+='<label>Свободный подходящий агент<select id="booking46-substitute" class="form-control"><option value="">'+(candidates.length?'Выберите агента':'Нет подходящих свободных агентов')+'</option>'+candidates.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+' · свободен на всё время встречи</option>').join('')+'</select></label><p>Разовая подмена сохраняет ту же анкету, время и оплату клиента.</p><button type="button" class="btn btn-primary" data-b46="substitute" '+(!candidates.length?'disabled':'')+'>Подтвердить подмену этой встречи</button> ';
    if(model.canAdminEdit())html+='<button type="button" class="btn btn-default" data-b46="wait">Оставить в ожидании</button> <button type="button" class="btn btn-default" data-b46="refund">Отменить с полным возвратом</button><p>Для другого времени используйте «Предложить перенос». Подмена и передача всей анкеты — отдельные действия.</p>';
   }
-  if(b.state==='review'){
-   html+='<p><strong>Проверка возможной неявки клиента</strong>. Сообщение доступно после 10 минут ожидания. Автоматического удержания нет. Через 24 часа без решения — полный возврат.</p>';
-   if(model.adminRole()==='admin')html+='<label>Результат проверки<textarea class="form-control" id="booking46-review-note" rows="2"></textarea></label><label>Удержать, % фактически оплаченного аванса<input class="form-control" id="booking46-review-percent" type="number" min="0" max="100" value="0"></label><p><button type="button" class="btn btn-primary" data-b46="review">Подтвердить результат проверки</button> <button type="button" class="btn btn-default" data-b46="refund">Полный возврат</button></p>';
+
+  const review=b.noShowReview;
+  if(b.state==='review'||review){
+   const names={pending:'На проверке — неявка не доказана',confirmed:'Неявка клиента подтверждена',appealed:'Апелляция — случай пока не учитывается',reversed:'Неявка не подтверждена / решение отменено',expired:'Срок истёк — полный возврат'};
+   html+='<h4>Разбор возможной неявки</h4><p><strong>'+esc(names[review?.status]||'На проверке')+'</strong></p><p>Начало: '+esc(b.date+' '+b.time)+'. На первичную проверку отводится 24 часа с начала встречи. Срок не распространяется на обжалование. Проверка не удерживает место после конца окна встречи.</p><p>Цена '+esc(b.acceptedPrice)+' × '+model.bookingLength(b)+' мин. Оплачено / зарезервировано: '+esc(b.advancePaid?b.advanceAmount:0)+'; стандартный аванс: '+model.standardNoShowAdvance(b)+' кредитов. Для неявки верх удержания — стандартный аванс; без предоплаты — 0.</p>';
+   if(review?.supportId)html+='<p>Обращение '+esc(review.supportId)+(review.note?' · '+esc(review.note):'')+'</p>';
+   if(review?.appealNote)html+='<p>Апелляция клиента: '+esc(review.appealNote)+'</p>';
+   if(['confirmed','reversed','expired'].includes(review?.status))html+='<p>Удержано: '+esc(review.retainedAmount||0)+'; возвращено / разблокировано: '+esc(review.refundAmount||0)+' кредитов. Подтверждение неявки и удержание — отдельные решения: подтверждённая неявка с 0% считается, оправданный случай — нет.</p>';
+   if(model.adminRole()==='admin'&&['pending','appealed'].includes(review?.status)){
+    html+='<label>Результат проверки<select class="form-control" id="booking46-review-reason"><option value="">Выберите результат</option><option value="client-absent">Клиент не явился — подтверждено</option><option value="technical">Технический сбой — не считать</option><option value="client-present">Клиент был на встрече — не считать</option><option value="insufficient-evidence">Недостаточно доказательств — не считать</option></select></label><label>Причина решения<textarea class="form-control" id="booking46-review-note" rows="2" required></textarea></label><label>Удержать, % стандартного аванса<input class="form-control" id="booking46-review-percent" type="number" min="0" max="100" value="'+(review.status==='appealed'?Number(review.percent||0):0)+'"'+(review.status==='appealed'?' disabled':'')+'></label><p>При 300 кредитах полного резерва стандартный аванс 60. 50% означает удержать 30, вернуть 270. Сбой, присутствие клиента или недостаток доказательств означают полный возврат независимо от процента.</p><p><button type="button" class="btn btn-primary" data-b46="review">Сохранить решение с причиной</button>'+(model.reserveState(b)?' <button type="button" class="btn btn-default" data-b46="client-arrived">Клиент подключился — провести оставшееся время</button>':'')+'</p>';
+   }
+   if(model.adminRole()==='admin'&&review?.status==='confirmed')html+='<label>Причина отмены ошибочного решения<textarea class="form-control" id="booking46-reverse-note" rows="2" required></textarea></label><p><button type="button" class="btn btn-default" data-b46="reverse-no-show">Отменить решение и вернуть разницу</button></p>';
   }
   return html+'<p id="booking46-case-message" role="status"></p></section>';
  }
  root.addEventListener('click',e=>{
   const trigger=e.target.closest('[data-b46]');if(!trigger)return;
   const action=trigger.dataset.b46,id=Number($('#booking-detail')?.dataset.bookingId);
-  const result=model.booking46Action(id,action,{date:$('#booking46-shift-date')?.value,agent:$('#booking46-substitute')?.value,note:$('#booking46-review-note')?.value,percent:$('#booking46-review-percent')?.value});
+  const result=model.booking46Action(id,action,{date:$('#booking46-shift-date')?.value,agent:$('#booking46-substitute')?.value,reason:$('#booking46-review-reason')?.value,note:action==='reverse-no-show'?$('#booking46-reverse-note')?.value:$('#booking46-review-note')?.value,percent:$('#booking46-review-percent')?.value});
   const message=$('#booking46-case-message')||$('#booking46-message');
   if(result.error){if(message)message.textContent=result.error;return;}
   sync(result.state);renderBookings();if(selected)renderDetail(entries.find(b=>b.id===selected));
@@ -650,6 +659,8 @@
  weekRevision=model.getWeek(saved,selectedWeek).revision;
  route();
  const bookingFromTransfer=Number(new URLSearchParams(location.search).get('booking'));
+ if(demoScenario==='no-show'&&location.hash==='#bookings'&&!bookingFromTransfer&&entries.some(b=>b.id===4601))openEntry(4601);
+ if(demoScenario==='repeat-no-show'&&location.hash==='#bookings'&&!bookingFromTransfer&&entries.some(b=>b.id===4610))openEntry(4610);
  if(location.hash==='#bookings'&&bookingFromTransfer&&entries.some(b=>b.id===bookingFromTransfer))openEntry(bookingFromTransfer);
  window.addEventListener('beforeunload',event=>{
   const unsavedAgent=!model.same(draft,agentBaseline);
