@@ -10,7 +10,7 @@ const messages = find('.messages');
 const draft = find('#draft-message');
 const demoTime = find('#demo-time');
 const previewTime = new URLSearchParams(location.search).get('time');
-if (['await-reply','reply-paused','client-busy','delay','both-late','trial-bill','extension-blocked','early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show-reminder','no-show-unclear','no-show-fallback','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
+if (['absent','await-reply','reply-paused','client-busy','delay','both-late','trial-bill','extension-blocked','early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show-reminder','no-show-unclear','no-show-fallback','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
 let reserveLead=10, nsRules={};
 try {
  const savedPolicy=JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat')||'{}');
@@ -64,7 +64,7 @@ const bookingStages = [
   {status: 'Перенесена по согласию клиента', action: 'Клиент согласился на перенос', at: '14:57'},
   {status: 'Отменена', action: 'Отменить учебную запись', at: '14:58'},
 ];
-const clockLabel = () => ({'await-reply':'15:00','reply-paused':'15:02','client-busy':'15:00','delay':'15:05','both-late':'15:10','trial-bill':'15:30','extension-blocked':'15:25',early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show-reminder':'15:05','no-show-unclear':'15:10','no-show-fallback':'15:10','no-show':'15:10', 'no-show-confirmed':'15:10', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
+const clockLabel = () => ({'absent':'15:00','await-reply':'15:00','reply-paused':'15:02','client-busy':'15:00','delay':'15:05','both-late':'15:10','trial-bill':'15:30','extension-blocked':'15:25',early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show-reminder':'15:05','no-show-unclear':'15:10','no-show-fallback':'15:10','no-show':'15:10', 'no-show-confirmed':'15:10', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
 let activeThread = initialThread;
 let nextConversation = 101;
 
@@ -333,6 +333,7 @@ function renderDemoTime() {
   const secs=Number(nsRules.firstReplySeconds||120);
   const wait=secs%60===0?secs/60+' мин':secs+' с';
   const cases={
+    'absent':['Запись на эту смену закрыта','Подтверждён невыход агента. Предложения на это время недоступны по всем его анкетам. Существующие встречи сохранены для администратора.'],
     'await-reply':['Клиент на месте · ждёт первого ответа','Запуск подтверждён. Занято одно место. Пока агент не ответил, пробные минуты сохранены и списаний нет.'],
     'reply-paused':['Пауза · ответа нет '+wait,'Агент и администратор получили уведомление. Клиент может ждать, выбрать другое время или отказаться с полным возвратом. Для возобновления нужна готовность обоих. Списано 0.'],
     'delay':['Клиент ждёт с 15:00 · агент занят','У клиента приоритет. Ожидание бесплатно. Предыдущий разговор продолжается. Администратор получил сигнал о задержке. Только он может назначить замену.'],
@@ -345,6 +346,7 @@ function renderDemoTime() {
     const [title,note]=cases[state];
     bookingAlert.append(element('strong',title),element('span',note));
     if(state==='await-reply')jump('Нет ответа '+wait,'reply-paused');
+    if(state==='absent'){const a=element('a','Затронутые встречи');a.href='../admin/partner.html?scenario=agent-absent#bookings';bookingAlert.append(a)}
     if(state==='delay'){const a=element('a','Открыть запись');a.href='../admin/partner.html?scenario=agent-delay#bookings';bookingAlert.append(a)}
     if(state==='reply-paused'||state==='await-reply')find('#session-label').textContent=state==='reply-paused'?'Пауза · списано 0':'До первого ответа · списано 0';
     return;

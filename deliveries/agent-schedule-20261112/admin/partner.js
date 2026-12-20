@@ -417,13 +417,14 @@
   const status=model.visibleStatus(b);
   const hold=b.proposal?model.proposalDeadline(b):model.holdDescription(b);
   const profile=profiles.find(p=>p.id===b.profile),conflict=model.scheduleConflicts([b],saved,profile,b.profile)[0];
-  const conflictText=(b.staffIssue?' · Агент не вышел на смену — нужна подмена':'')+(b.substituteAgent?' · Разовая подмена: '+esc(b.substituteAgent):'')+(conflict?(conflict.scheduleConflictOriginal&&conflict.scheduleConflictProposal?' · Конфликт обоих окон':conflict.scheduleConflictProposal?' · Конфликт предложенного времени':' · Конфликт графика'):'');
+  const conflictText=(b.agentAbsenceId&&!b.agentAbsenceResolvedAt?' · Подтверждён невыход на смену — нужно решение администратора':b.staffIssue?' · Агент недоступен — нужно решение администратора':'')+(b.substituteAgent?' · Разовая подмена: '+esc(b.substituteAgent):'')+(conflict?(conflict.scheduleConflictOriginal&&conflict.scheduleConflictProposal?' · Конфликт обоих окон':conflict.scheduleConflictProposal?' · Конфликт предложенного времени':' · Конфликт графика'):'');
   const unassigned=active(b)&&!profiles.some(p=>p.id===b.profile)?' · Требуется назначить агента':'';
   return '<div class="entry"><button type="button" class="entry-btn" data-entry="'+b.id+'"><strong>'+esc(shownTime)+'</strong><span class="entry-main"><strong>'+esc(b.client)+' · '+esc(name(b.profile))+'</strong><span>'+esc(dateText(shownDate))+(slot?.proposed?' · Предложенное время':'')+(hold?' · '+esc(hold):'')+conflictText+unassigned+(overlapConflict(b,shownDate,shownTime)?' · Конфликт записей':'')+'</span></span><span class="status '+esc(status)+'">'+esc(statuses[status])+'</span></button></div>';
  }
  function renderBookings(){
   sync();
   renderBooking46Toolbar();
+  renderAgentAbsenceSummary();
   refillProfiles();
   $('#booking-date').value=date;
   const filterProfile=$('#booking-profile').value;
@@ -465,10 +466,17 @@
  function renderBooking46Toolbar(){
   if($('#booking46-toolbar'))return;
   const box=document.createElement('div');box.id='booking46-toolbar';box.className='proposal-note';
-  box.innerHTML='<p><strong>Записи по утверждённому графику принимаются автоматически.</strong> В ручном режиме: ответ за 30 рабочих минут, напоминание на 15-й, администратор на 25-й. До согласия оплата недоступна.</p><p>Длительность 15 / 30 / 45 / 60 минут выбирает клиент. Шаг 15 минут, между записями 5 минут. За 10 минут до встречи удерживается одно место из общего лимита 0–5.</p><details><summary>Оплата и отмена</summary><p>20% аванса, минимум 3 минуты, или резерв всей суммы. После согласия на оплату — 30 минут. Без предоплаты запись сразу подтверждена. Предложение агента уже означает его согласие.</p><p>Отмена клиентом за 12 часов или в течение 30 минут после оплаты до начала — полный возврат. Позже удерживается 50% стандартного аванса, в том числе при резерве всей суммы. Без предоплаты удержаний нет.</p></details>'+(model.canAdminEdit()?'<label>Дата смены<input type="date" class="form-control" id="booking46-shift-date" value="'+esc(date)+'"></label> <button type="button" class="btn btn-default" data-b46="shift-absent">Агент не вышел на смену</button>':'')+'<p id="booking46-message" role="status"></p>';
+  box.innerHTML='<p><strong>Записи по утверждённому графику принимаются автоматически.</strong> В ручном режиме: ответ за 30 рабочих минут, напоминание на 15-й, администратор на 25-й. До согласия оплата недоступна.</p><p>Длительность 15 / 30 / 45 / 60 минут выбирает клиент. Шаг 15 минут, между записями 5 минут. За 10 минут до встречи удерживается одно место из общего лимита 0–5.</p><details><summary>Оплата и отмена</summary><p>20% аванса, минимум 3 минуты, или резерв всей суммы. После согласия на оплату — 30 минут. Без предоплаты запись сразу подтверждена. Предложение агента уже означает его согласие.</p><p>Отмена клиентом за 12 часов или в течение 30 минут после оплаты до начала — полный возврат. Позже удерживается 50% стандартного аванса, в том числе при резерве всей суммы. Без предоплаты удержаний нет.</p></details>'+(model.canAdminEdit()?'<label>Дата смены<input type="date" class="form-control" id="booking46-shift-date" value="'+esc(date)+'"></label> <label>Начало смены<input type="time" class="form-control" id="booking46-shift-from" value="09:00"></label> <label>Конец смены<input type="time" class="form-control" id="booking46-shift-to" value="18:00"></label> <label>Основание подтверждения<input type="text" class="form-control" id="booking46-shift-reason" placeholder="Причина отсутствия"></label> <button type="button" class="btn btn-default" data-b46="shift-absent">Подтвердить невыход</button>':'')+'<p id="booking46-message" role="status"></p>';
   $('#booking-workspace').before(box);
   if(model.adminRole()==='leader')box.insertAdjacentHTML('afterbegin','<p>Руководитель: только своя группа; правки — при наличии права. Разовую подмену назначает администратор. При неявке клиента действуют настройки бронирования.</p>');
  }
+
+ function renderAgentAbsenceSummary(){
+  let panel=$('#booking46-absence-summary');if(!panel){panel=document.createElement('section');panel.id='booking46-absence-summary';panel.className='transfer-review has-conflict';$('#booking-workspace').before(panel);}
+  const summaries=model.agentAbsenceSummary(data);panel.hidden=!summaries.length;
+  panel.innerHTML=summaries.map(shift=>'<h3>Подтверждён невыход агента на смену</h3><p><strong>'+esc(model.partnerName)+' · '+esc(dateText(shift.date))+' · '+esc(shift.from)+'–'+esc(shift.to)+'</strong></p><p>'+esc(shift.reason)+'</p><p>Новые записи закрыты в этом интервале по всем анкетам агента: '+shift.profiles.map(p=>esc(p.name)).join(', ')+'. Остальной график не изменился.</p><p>Встречи сохранены. Выберите запись, чтобы назначить замену, предложить перенос или отменить встречу.</p><h4>Затронутые встречи: '+shift.bookings.length+'</h4><ul>'+shift.bookings.map(b=>'<li><button type="button" class="text-button" data-entry="'+b.id+'">'+esc(name(b.profile))+' · '+esc(b.client)+' · '+esc(b.time+'–'+b.end)+'</button> — '+(b.substituteAgent?'разовая замена: '+esc(b.substituteAgent):b.state==='cancelled'?'отменена, возврат '+esc(b.refundAmount)+' кредитов':b.resolvedAt?'перенесена за пределы отсутствующей смены':'ожидает решения администратора')+'</li>').join('')+'</ul>').join('');
+ }
+
  function booking46Detail(b){
   const stage=model.responseStage(data,b),reserve=model.reserveState(b),candidates=model.replacementCandidates(b);
   let html='<section id="booking46-case" class="proposal-note"><p>Длительность: '+model.bookingLength(b)+' мин · '+(b.confirmationMode==='manual'?'Ручное согласование':'Автоматическое принятие')+'</p>';
@@ -483,7 +491,7 @@
   if(reserve)html+='<p>Удерживается 1 место из '+reserve.total+' общих мест для платных консультаций.</p>';
   if(b.substituteAgent)html+='<p><strong>Разовая подмена: '+esc(b.substituteAgent)+'</strong>. Только эта встреча; анкета, время и оплата сохранены. Назначение всей анкеты не меняется.</p>';
   if(b.staffIssue){
-   html+='<p class="text-danger"><strong>Агент не вышел на смену.</strong> Встреча требует решения администратора.</p>';
+   html+='<p class="text-danger"><strong>'+(b.agentAbsenceId&&!b.agentAbsenceResolvedAt?'Подтверждён невыход агента на смену.':'Агент недоступен или задерживается. Невыход не подтверждён.')+'</strong> Встреча сохранена и требует решения администратора.</p>';
    if(model.adminRole()==='admin')html+='<label>Свободный подходящий агент<select id="booking46-substitute" class="form-control"><option value="">'+(candidates.length?'Выберите агента':'Нет подходящих свободных агентов')+'</option>'+candidates.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+' · свободен на всё время встречи</option>').join('')+'</select></label><p>Разовая подмена сохраняет ту же анкету, время и оплату клиента.</p><button type="button" class="btn btn-primary" data-b46="substitute" '+(!candidates.length?'disabled':'')+'>Подтвердить подмену этой встречи</button> ';
    if(model.canAdminEdit())html+='<button type="button" class="btn btn-default" data-b46="wait">Оставить в ожидании</button> <button type="button" class="btn btn-default" data-b46="refund">Отменить с полным возвратом</button><p>Для другого времени используйте «Предложить перенос». Подмена и передача всей анкеты — отдельные действия.</p>';
   }
@@ -507,7 +515,7 @@
  root.addEventListener('click',e=>{
   const trigger=e.target.closest('[data-b46]');if(!trigger)return;
   const action=trigger.dataset.b46,id=Number($('#booking-detail')?.dataset.bookingId);
-  const result=model.booking46Action(id,action,{date:$('#booking46-shift-date')?.value,agent:$('#booking46-substitute')?.value,reason:$('#booking46-review-reason')?.value,note:action==='reverse-no-show'?$('#booking46-reverse-note')?.value:$('#booking46-review-note')?.value,percent:$('#booking46-review-percent')?.value});
+  const result=model.booking46Action(id,action,{date:$('#booking46-shift-date')?.value,from:$('#booking46-shift-from')?.value,to:$('#booking46-shift-to')?.value,agent:$('#booking46-substitute')?.value,reason:$('#booking46-review-reason')?.value,note:action==='shift-absent'?$('#booking46-shift-reason')?.value:action==='reverse-no-show'?$('#booking46-reverse-note')?.value:$('#booking46-review-note')?.value,percent:$('#booking46-review-percent')?.value});
   const message=$('#booking46-case-message')||$('#booking46-message');
   if(result.error){if(message)message.textContent=result.error;return;}
   sync(result.state);renderBookings();if(selected)renderDetail(entries.find(b=>b.id===selected));
