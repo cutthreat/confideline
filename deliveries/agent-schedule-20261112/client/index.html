@@ -10,13 +10,13 @@
 <link rel="stylesheet" href="assets/css/font-awesome.min.css">
 <link rel="stylesheet" href="expert-card.css">
 <link rel="stylesheet" href="expert-card-demo.css">
-<link rel="stylesheet" href="reference.css?v=booking-choice-20261116">
+<link rel="stylesheet" href="reference.css?v=booking46r2">
 <script src="filter-model.js" defer></script>
-<script src="filter-fixtures.js?v=three-states-20261113" defer></script>
+<script src="filter-fixtures.js?v=booking46r2" defer></script>
 <script src="expert-card-demo.js" defer></script>
-<script src="../admin/booking-model.js?v=reserve46" defer></script>
+<script src="../admin/booking-model.js?v=booking46r2" defer></script>
 <script src="action-labels.js?v=2" defer></script>
-<script src="reference.js?v=reserve46" defer></script>
+<script src="reference.js?v=booking46r2" defer></script>
 <script src="expert-card.js" defer></script>
 </head>
 <body class="ltr body-directory-index light">
@@ -107,7 +107,9 @@
       <section id="booking-list" aria-labelledby="booking-list-title" hidden><h3 id="booking-list-title" tabindex="-1">Выберите встречу</h3><div id="booking-list-items"></div><div class="dialog-actions"><button type="button" class="btn btn-secondary" data-new-booking>Записаться ещё</button><button type="button" class="btn btn-secondary" data-close>Закрыть</button></div></section>
       <form id="booking-form">
         <div class="booking-inputs">
+        <details class="booking46-examples"><summary>Варианты записи</summary><p>Выберите условия для просмотра примера.</p><label>Подтверждение<select id="booking46-confirmation" class="form-control"><option value="instant">Сразу по утверждённому графику</option><option value="agent">Через агента</option></select></label><label>Оплата<select id="booking46-prepayment" class="form-control"><option value="no">Без предоплаты</option><option value="advance">Аванс 20%</option><option value="full">Резерв всей стоимости</option></select></label><button type="button" class="btn btn-secondary" id="booking46-example-open">Открыть вариант</button></details>
         <div class="booking-controls">
+          <label for="booking-duration">Длительность<select id="booking-duration" class="form-control"><option value="15">15 минут</option><option value="30" selected>30 минут</option><option value="45">45 минут</option><option value="60">60 минут</option></select></label>
           <label for="booking-zone">Часовой пояс<select id="booking-zone" class="form-control">
             <option value="Europe/Rome">Рим (Италия)</option>
             <option value="Europe/Minsk">Минск (UTC+3)</option>
@@ -129,8 +131,8 @@
         </section>
         <fieldset class="choice-group"><legend>Время</legend><div id="booking-times" class="times"></div><p id="booking-empty" class="text-muted" role="status" hidden></p></fieldset>
         <details class="booking-terms">
-          <summary>Условия записи</summary>
-          <p>Заявку сначала подтверждает эксперт. При отправке заявки средства не списываются.</p>
+          <summary>Условия записи</summary><p>Запись на 14 дней вперёд; начало каждые 15 минут, между встречами 5 минут. До начала — не менее 30 минут и достаточно времени на подтверждение и оплату до резерва за 10 минут.</p>
+          <p id="booking-confirmation-terms"></p><p>Начало вручную в чате после согласия обеих сторон. За 5 минут до конца появится предупреждение. Продление — только по согласию и при свободном времени.</p>
           <p>Консультация оплачивается по фактическому платному времени. Время ожидания не оплачивается.</p><p id="booking-cancel-terms"></p>
         </details>
         </div>
@@ -146,7 +148,7 @@
         <h3 tabindex="-1">Ожидает подтверждения</h3>
         <p id="booking-result-time"></p>
         <p id="booking-result-due"></p>
-        <p id="booking-result-price"></p>
+        <p id="booking-result-price"></p><p id="booking46-policy-copy"></p><p id="booking46-action-status" role="status"></p><div class="dialog-actions"><button type="button" class="btn btn-primary" id="booking46-pay" hidden>Оплатить</button><button type="button" class="btn btn-secondary" id="booking46-cancel" hidden>Отменить запись</button><button type="button" class="btn btn-secondary" id="booking46-reschedule" hidden>Предложить перенос</button><a class="btn btn-primary" id="booking46-chat" hidden>Открыть чат</a></div><div id="booking46-cancel-confirm" hidden><p id="booking46-refund-copy"></p><div class="dialog-actions"><button type="button" class="btn btn-secondary" id="booking46-cancel-back">Сохранить запись</button><button type="button" class="btn btn-primary" id="booking46-cancel-yes">Подтвердить отмену</button></div></div>
         <p id="booking-start-status" role="status"></p>
         <div id="booking-start-confirm" hidden><p id="booking-start-confirm-copy"></p><div class="dialog-actions"><button type="button" class="btn btn-secondary" id="booking-start-back">Назад</button><button type="button" class="btn btn-primary" id="booking-start-confirm-button">Отправить запрос</button></div></div>
         <section id="booking-proposal" class="wait-booking-option" aria-labelledby="booking-proposal-title" hidden>

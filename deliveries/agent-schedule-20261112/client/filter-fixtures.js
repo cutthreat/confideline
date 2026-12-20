@@ -2,7 +2,7 @@ window.CatalogFilterFixtures = [
   {
     id: 'alisa', name: 'Алиса Берг', photo: 'assets/images/marina.png', status: 'offline',
     areas: ['astrology', 'spiritual-practitioner', 'spiritual-mentor'], topics: ['career', 'life-path', 'finances'],
-    rating: 4.9, votes: 86, experience: 12, creditsPerMinute: 12, trialMinutes: 0,
+    rating: 4.9, votes: 86, experience: 12, creditsPerMinute: 10, trialMinutes: 0,
   },
   {
     id: 'vera', name: 'Вера Ланская', photo: 'assets/images/maria.png', status: 'busy',
@@ -15,4 +15,3 @@ window.CatalogFilterFixtures = [
     rating: 4.8, votes: 42, experience: 8, creditsPerMinute: 10, trialMinutes: 0,
   },
 ];
-

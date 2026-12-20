@@ -72,13 +72,19 @@
   function displayPayment() {
     const selected = form.querySelector('[name="paymentMode"]');
     if (!selected) return;
-    const hasAdvance = selected.value === 'confirm';
-    document.getElementById('advance-field').hidden = !hasAdvance;
-    ['booking-payment-deadline','booking-full-refund','booking-late-policy','booking-late-fee','booking-grace','booking-no-show','booking-review-deadline','booking-payment-review'].forEach(id => {
-      const field=document.getElementById(id); if(field)field.closest('.form-group').hidden=!hasAdvance;
+    const mode = selected.value;
+    const advance = document.getElementById('advance-field');
+    if (advance) advance.hidden = mode === 'none';
+    const unit = form.querySelector('[name="advanceUnit"]');
+    ['advancePercent','advanceMinutes'].forEach(name => {
+      const control = form.querySelector(`[name="${name}"]`);
+      if (control && unit) { control.closest('.form-group').hidden = name === 'advancePercent' && unit.value !== 'percent'; control.required = !control.closest('.form-group').hidden; }
     });
-    const late=document.getElementById('booking-late-policy'),fee=document.getElementById('booking-late-fee');
-    if(fee && late)fee.closest('.form-group').hidden=!hasAdvance || late.value!=='percent';
+    const override = form.querySelector('[name="agentOverride"]');
+    const agent = form.querySelector('[name="overrideAgent"]');
+    if (override && agent) { agent.disabled = override.value === 'inherit'; agent.required = !agent.disabled; }
+    const summary = document.getElementById('booking-payment-summary');
+    if (summary) summary.textContent = mode === 'none' ? 'Без предоплаты: подтверждение без списания, оплата фактического времени, штрафа за отмену нет.' : mode === 'full' ? 'После согласования времени — 30 минут на резерв полной суммы. Удержания рассчитываются от стандартного аванса.' : 'После согласования времени — 30 минут на аванс. Запись подтверждается после оплаты.';
     const payout=form.querySelector('[name="payoutSchedule"]');
     if(payout){
       const week=document.getElementById('payout-weekday-field'),month=document.getElementById('payout-monthday-field');
@@ -94,7 +100,7 @@
     });
   }
   let saved = capture();
-  try { const existing = JSON.parse(localStorage.getItem(storageKey)); if (existing) { if (page === 'chat' && !('paidCapacity' in existing) && 'paidEnabled' in existing) existing.paidCapacity = existing.paidEnabled ? '1' : '0'; apply(existing); saved = capture(); } } catch (_) {}
+  try { const existing = JSON.parse(localStorage.getItem(storageKey)); if (existing) { if (page === 'chat' && !('paidCapacity' in existing) && 'paidEnabled' in existing) existing.paidCapacity = existing.paidEnabled ? '1' : '0'; if (existing.paymentMode === 'start') existing.paymentMode = 'none'; if (existing.paymentMode === 'confirm') existing.paymentMode = 'advance'; if (existing.paymentMode === '') delete existing.paymentMode; apply(existing); saved = capture(); } } catch (_) {}
   const save = form.querySelector('button[type="submit"],.box-footer button');
   const cancel = Array.from(form.querySelectorAll('.box-footer button')).find(b => b.textContent.trim() === 'Отменить изменения');
   function displayPaid() {

@@ -10,12 +10,26 @@ const messages = find('.messages');
 const draft = find('#draft-message');
 const demoTime = find('#demo-time');
 const previewTime = new URLSearchParams(location.search).get('time');
-if (['early','reserve','ready','released','ongoing','starting','due','multiple','none'].includes(previewTime)) demoTime.value = previewTime;
+if (['early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended'].includes(previewTime)) demoTime.value = previewTime;
 let reserveLead=10;
 try {
  const savedPolicy=JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat')||'{}');
  if (Number.isInteger(Number(savedPolicy.paidCapacity)) && savedPolicy.paidCapacity>=0 && savedPolicy.paidCapacity<=5) find('#capacity-limit').value=String(savedPolicy.paidCapacity);
  if (Number.isInteger(Number(savedPolicy.reserveMinutes)) && savedPolicy.reserveMinutes>=0) reserveLead=Number(savedPolicy.reserveMinutes);
+ if (['instant','agent'].includes(savedPolicy.confirmationMode)) find('#demo-confirmation').value=savedPolicy.confirmationMode;
+ if (['none','advance','full'].includes(savedPolicy.paymentMode)) find('#demo-prepayment').value=savedPolicy.paymentMode;
+} catch {}
+const policyParams = new URLSearchParams(location.search);
+if (['instant','agent'].includes(policyParams.get('confirmation'))) find('#demo-confirmation').value=policyParams.get('confirmation');
+if (['none','no','advance','full'].includes(policyParams.get('prepayment'))) find('#demo-prepayment').value=policyParams.get('prepayment') === 'no' ? 'none' : policyParams.get('prepayment');
+let importedBooking = null;
+try {
+  const requested = policyParams.get('booking');
+  if (requested && /^\d+$/.test(requested)) {
+    const shared = JSON.parse(localStorage.getItem('confideline-shared-agent-schedule-20261112-v3') || '{}');
+    const candidates = [...(shared.entries || []), ...(shared.otherAgent?.entries || [])];
+    importedBooking = candidates.find(item => String(item.id) === requested) || null;
+  }
 } catch {}
 const demoError = find('#demo-error');
 const initialThread = 'mikhail-vera';
@@ -49,7 +63,7 @@ const bookingStages = [
   {status: 'Перенесена по согласию клиента', action: 'Клиент согласился на перенос', at: '14:57'},
   {status: 'Отменена', action: 'Отменить учебную запись', at: '14:58'},
 ];
-const clockLabel = () => ({early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00'}[demoTime.value]);
+const clockLabel = () => ({early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30'}[demoTime.value]);
 let activeThread = initialThread;
 let nextConversation = 101;
 
@@ -61,7 +75,7 @@ function element(tag, text, className) {
 }
 
 function isLive(id) {
-  return id === initialThread && ['ongoing','starting','due','multiple','none'].includes(demoTime.value) && Number(find('#capacity-limit').value)>0;
+  return id === initialThread && ['ongoing','starting','due','multiple','none','paused','ending','extended'].includes(demoTime.value);
 }
 
 function placeAlert() {
@@ -150,11 +164,17 @@ function renderConversation() {
   find('#profile-initial').textContent = thread.profile[0];
   find('#conversation-title').textContent = thread.profile + ' → ' + thread.client;
   find('#conversation-number').textContent = thread.number ? 'Разговор № ' + thread.number : 'Новый диалог';
-  find('#session-label').textContent = isLive(activeThread) ? 'Платная консультация' : 'Обычный чат';
+  find('#session-label').textContent = isLive(activeThread) ? (demoTime.value === 'paused' ? 'Платная консультация · пауза' : 'Платная консультация') : 'Обычный чат';
   const booking = bookings.get(activeThread);
   const relatedBooking = find('#related-booking');
-  relatedBooking.hidden = !booking;
-  if (booking) relatedBooking.textContent = 'Запись № ' + booking.number + ' · ' + bookingStages[booking.stage].status + ' · Управление в разделе «Записи»';
+  relatedBooking.hidden = !booking && !policyParams.has('booking');
+  if (booking) relatedBooking.textContent = 'Запись № ' + booking.number + ' · ' + (booking.status || bookingStages[booking.stage].status) + ' · Управление в разделе «Записи»';
+  if (!booking && policyParams.has('booking')) {
+    const id = policyParams.get('booking').slice(0,40);
+    const duration = importedBooking?.durationMinutes || policyParams.get('duration');
+    const state = importedBooking ? ({pending:'Ожидает согласия агента',processing:'Ожидает оплаты',confirmed:'Подтверждена'}[importedBooking.state] || 'Откройте запись для текущего статуса') : 'Откройте запись для текущего статуса';
+    relatedBooking.textContent = 'Открыта запись № ' + id + (['15','30','45','60'].includes(String(duration)) ? ' · ' + duration + ' минут' : '') + ' · ' + state + ' · Управление в разделе «Записи»';
+  }
   draft.value = thread.draft || '';
   find('#send-error').textContent = '';
   find('#send-status').textContent = '';
@@ -264,20 +284,29 @@ find('#demo-booking').addEventListener('click', event => {
   const id = 'pavel-alisa';
   const thread = threads.get(id);
   const previous = bookings.get(id);
-  const stage = previous ? previous.stage + 1 : 0;
-  const step = bookingStages[stage];
+  const manual = find('#demo-confirmation').value === 'agent' && !find('#demo-agent-offer').checked;
+  const money = find('#demo-prepayment').value;
+  let stage = previous ? previous.stage + 1 : 0;
+  if (previous?.stage === 0 && !manual) stage = money === 'none' ? 3 : 2;
+  if (previous?.stage === 1 && money === 'none') stage = 3;
+  const configured = bookingStages[stage];
+  if (!configured) return;
+  const step = {...configured};
+  if (stage === 0) step.status = manual ? 'Ожидает согласия агента · 30 рабочих минут' : money === 'none' ? 'Подтверждена · без предоплаты' : 'Ожидает оплаты · 30 минут';
+  if (stage === 1) step.status = money === 'none' ? 'Подтверждена · без предоплаты' : 'Ожидает оплаты · 30 минут';
+  if (stage === 2) step.status = money === 'none' ? 'Подтверждена · оплата при старте' : money === 'full' ? 'Подтверждена · полная сумма зарезервирована' : 'Подтверждена · аванс оплачен';
   const moved = stage >= 3;
-  const booking = {number: 302, date: moved ? '19 ноября' : '18 ноября', time: moved ? '16:00' : '15:00', end: moved ? '16:30' : '15:30', zone: 'Минск', stage};
+  const booking = {number: 302, date: moved ? '19 ноября' : '18 ноября', time: moved ? '16:00' : '15:00', end: moved ? '16:30' : '15:30', zone: 'Минск', stage, status:step.status};
   bookings.set(id, booking);
   promoteToChat(thread);
   const interval = booking.time + '–' + booking.end;
   const lastStage = stage === bookingStages.length - 1;
   const text = 'Запись № ' + booking.number + ' · ' + step.status + '. ' + booking.date + ', ' + booking.time + ' (' + booking.zone + '). '
-    + (lastStage ? 'Интервал в графике освобождён: ' : 'Плановый интервал в графике: ') + interval + '.';
+    + (lastStage ? 'Интервал в графике освобождён: ' : 'Плановый интервал в графике: ') + interval + '.' + (stage === 0 ? (manual ? ' До согласия нет списания. Напомнить агенту через 15, администратору через 25 рабочих минут; ночь и перерывы исключены.' : ' Согласие агента уже есть. ' + (money === 'none' ? 'Предоплата не требуется.' : 'Оплатить в течение 30 минут.')) : '');
   thread.history.push({text, time: step.at, kind: 'system'});
   thread.lastActivity = Date.now();
   event.currentTarget.disabled = lastStage;
-  event.currentTarget.textContent = bookingStages[stage + 1]?.action || 'Учебная запись отменена';
+  event.currentTarget.textContent = stage === 0 ? (manual ? 'Агент подтвердил заявку' : money === 'none' ? 'Клиент согласился на перенос' : 'Клиент оплатил заявку') : stage === 1 && money === 'none' ? 'Клиент согласился на перенос' : bookingStages[stage + 1]?.action || 'Учебная запись отменена';
   selectTab(find('#tab-chats'));
   openThread(id);
   find('#demo-feedback').textContent = text;
@@ -291,16 +320,23 @@ function renderDemoTime() {
   const state = demoTime.value;
   const limit = Number(find('#capacity-limit').value);
   const busy = Number(isLive(initialThread));
+  const available = Math.max(0,limit-busy);
   const due = state === 'due' || state === 'ready';
-  const minutes = {early:11, reserve:10, ongoing:5, starting:2, multiple:5}[state];
+  const minutes = {early:11, reserve:10, ongoing:5, starting:2, multiple:5, paused:5}[state];
   bookingAlert.replaceChildren();
+  if (['ending','ended','extended'].includes(state)) {
+    const headline = state === 'ending' ? 'До конца записи 5 минут' : state === 'extended' ? 'Продление согласовано' : 'Платная часть записи завершена';
+    const note = state === 'ending' ? 'Для продолжения согласуйте продление с клиентом. Без согласия списания прекратятся в 15:30.' : state === 'extended' ? 'Обе стороны согласились. Платная консультация продолжается в согласованном интервале.' : 'Продления нет: списания прекращены в 15:30. Обычная переписка остаётся доступной.';
+    bookingAlert.append(element('strong',headline),element('span',note));
+    return;
+  }
   if (!limit) {
-    bookingAlert.append(element('strong','Платные консультации отключены'),element('span','Обычная переписка доступна.'));
+    bookingAlert.append(element('strong','Платные консультации отключены'),element('span','Новые платные старты отключены. Действующие чужие чаты, включая паузу, не прерываются. Обычная переписка доступна.'));
     return;
   }
   if (state === 'none') return;
   if (state === 'released') {
-    bookingAlert.append(element('strong','Окно записи закончилось'),element('span','Резерв снят. Проверьте, состоялась ли встреча.'));
+    bookingAlert.append(element('strong','Окно записи закончилось'),element('span','Резерв снят. Неявку после 10 минут определяет только администратор; решение за 24 часа, до 100% стандартного аванса. Подмена — только решением администратора при невыходе. Доступны перенос или отмена.'));
     return;
   }
   const beforeReserve = minutes>reserveLead;
@@ -308,11 +344,12 @@ function renderDemoTime() {
   const label = beforeReserve ? 'Резерв начнётся за '+reserveLead+' мин. до встречи' :
     due ? (busy>=limit?'Начало встречи задерживается':'Время встречи наступило') :
     'До встречи '+minutes+(minutes===2?' минуты':' минут');
-  const note = beforeReserve ? 'Сейчас свободно мест: '+(limit-busy) :
-    (busy>=limit?'Первое свободное место — по записи. Ожидание бесплатно.':
+  const note = beforeReserve ? 'Сейчас свободно мест: '+available :
+    (busy>=limit?'Первое свободное место — по записи. Ожидание бесплатно. Действующие чужие чаты, включая паузу, не прерываются.':
      (due?'Откройте запись для начала. ':'Место по записи сохранено. ')+
      (remaining ? 'Для других клиентов доступно мест: '+remaining : 'Новые платные чаты без записи недоступны.'));
   bookingAlert.append(element('strong',label),element('span','Сегодня, 15:00 · Алиса Берг · клиент Анна Р.'),element('span',note));
+  if (state==='paused') bookingAlert.append(element('span','Пауза чужого чата сохраняется; принудительного завершения нет.'));
   if (state==='multiple') bookingAlert.append(element('span','Ещё 1 пересекающаяся запись. Проверьте обе встречи.'));
   const link=element('a','Открыть журнал записей');
   link.href='../admin/partner.html?demoAgent=kristy&scheduleView=agent#bookings';
@@ -322,3 +359,11 @@ find('#capacity-limit').addEventListener('change',renderDemoTime);
 mobileLayout.addEventListener('change', placeAlert);
 demoTime.addEventListener('change', renderDemoTime);
 window.addEventListener('pageshow', renderDemoTime);
+
+for (const control of ['#demo-confirmation','#demo-prepayment','#demo-agent-offer']) find(control).addEventListener('change', () => {
+  find('#demo-booking').disabled=false;
+  find('#demo-booking').textContent='Павел отправил заявку';
+  bookings.delete('pavel-alisa');
+  renderConversation();
+  find('#demo-feedback').textContent='Выбран новый пример условий. Существующие события переписки сохранены.';
+});
