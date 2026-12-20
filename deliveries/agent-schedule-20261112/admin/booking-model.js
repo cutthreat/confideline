@@ -18,7 +18,7 @@
    if(raw[key]==null||String(raw[key]).trim()==='')return fallback;
    const value=Number(raw[key]);return Number.isFinite(value)&&value>=min&&value<=max?value:fallback;
   };
-  return {paidCapacity:number('paidCapacity',1,0,10),slotMinutes:number('slotMinutes',30),stepMinutes:number('stepMinutes',30),horizonDays:number('horizonDays',60),
+  return {paidCapacity:number('paidCapacity',1,0,5),reserveMinutes:number('reserveMinutes',10,0),slotMinutes:number('slotMinutes',30),stepMinutes:number('stepMinutes',15),horizonDays:number('horizonDays',14),
    responseHours:number('responseHours',2),beforeHours:number('beforeHours',1,0),waitingDays:number('waitingDays',7),
    advanceMinutes:number('advanceMinutes',3),paymentDeadlineMinutes:number('paymentDeadlineMinutes',30),
    fullRefundHours:number('fullRefundHours',12,0),lateCancelPercent:number('lateCancelPercent',50,0,100),
@@ -26,7 +26,7 @@
    reviewHours:number('reviewHours',24),rescheduleHours:number('rescheduleHours',24),
    agentReminderMinutes:number('agentReminderMinutes',60),responseAlertHours:number('responseAlertHours',24),
    conflictEscalationMinutes:number('conflictEscalationMinutes',60),
-   paymentReviewMinutes:number('paymentReviewMinutes',60),reminderFirstHours:number('reminderFirstHours',72),
+   paymentReviewMinutes:number('paymentReviewMinutes',60),reminderFirstHours:number('reminderFirstHours',24),clientThird:number('clientThird',10,0),agentFirst:number('agentFirst',30,0),agentSecond:number('agentSecond',10,0),
    reminderSecondMinutes:number('reminderSecondMinutes',60),agentNoticeMinutes:number('agentNoticeMinutes',5),
    lateCancelMode:['percent','full','manual'].includes(raw.lateCancelMode)?raw.lateCancelMode:'percent',
    rescheduleMode:['consent','manual','disabled'].includes(raw.rescheduleMode)?raw.rescheduleMode:'consent',

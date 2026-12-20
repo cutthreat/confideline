@@ -94,7 +94,7 @@
     });
   }
   let saved = capture();
-  try { const existing = JSON.parse(localStorage.getItem(storageKey)); if (existing) { if (page === 'chat' && !('paidCapacity' in existing) && 'paidEnabled' in existing) existing.paidCapacity = existing.paidEnabled ? '1' : '0'; apply(existing); saved = capture(); } } catch (_) {}
+  try { const existing = JSON.parse(localStorage.getItem(storageKey)); if (existing) { if (page === 'chat' && !('paidCapacity' in existing) && 'paidEnabled' in existing) existing.paidCapacity = existing.paidEnabled ? '1' : '0'; if (Number(existing.paidCapacity)>5) existing.paidCapacity='5'; apply(existing); saved = capture(); } } catch (_) {}
   const save = form.querySelector('button[type="submit"],.box-footer button');
   const cancel = Array.from(form.querySelectorAll('.box-footer button')).find(b => b.textContent.trim() === 'Отменить изменения');
   function displayPaid() {

@@ -51,9 +51,12 @@ const monthTitle = find('#booking-month');
 const previousMonth = find('#month-previous');
 const nextMonth = find('#month-next');
 const zone = find('#booking-zone');
+const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+if (localZone && !Array.from(zone.options).some(o=>o.value===localZone)) zone.add(new Option(localZone,localZone));
+if (localZone) zone.value=localZone;
 const dayList = find('#booking-days');
 const timeList = find('#booking-times');
-const calendarToday = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Minsk', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+const calendarToday = new Intl.DateTimeFormat('sv-SE', {timeZone:zone.value, year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
 const calendarDateAt = date => new Date(date + 'T12:00:00Z');
 const addCalendarDays = (date, days) => {
   const value = calendarDateAt(date);

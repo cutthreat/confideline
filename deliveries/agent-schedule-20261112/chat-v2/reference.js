@@ -10,7 +10,13 @@ const messages = find('.messages');
 const draft = find('#draft-message');
 const demoTime = find('#demo-time');
 const previewTime = new URLSearchParams(location.search).get('time');
-if (['early','ongoing','starting','due','multiple','none'].includes(previewTime)) demoTime.value = previewTime;
+if (['early','reserve','ready','released','ongoing','starting','due','multiple','none'].includes(previewTime)) demoTime.value = previewTime;
+let reserveLead=10;
+try {
+ const savedPolicy=JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat')||'{}');
+ if (Number.isInteger(Number(savedPolicy.paidCapacity)) && savedPolicy.paidCapacity>=0 && savedPolicy.paidCapacity<=5) find('#capacity-limit').value=String(savedPolicy.paidCapacity);
+ if (Number.isInteger(Number(savedPolicy.reserveMinutes)) && savedPolicy.reserveMinutes>=0) reserveLead=Number(savedPolicy.reserveMinutes);
+} catch {}
 const demoError = find('#demo-error');
 const initialThread = 'mikhail-vera';
 const threads = new Map([
@@ -18,8 +24,8 @@ const threads = new Map([
     profile: 'Вера Ланская', client: 'Михаил К.', number: 83,
     history: [
       {text: 'Здравствуйте! Хочу обсудить один вопрос.', time: '14:49'},
-      {text: 'Здравствуйте, Михаил. Расскажите, пожалуйста, подробнее.', time: '14:50', outgoing: true},
-      {text: 'Спасибо. Хочу обсудить ещё один вопрос.', time: '14:52'},
+      {text: 'Здравствуйте, Михаил. Расскажите, пожалуйста, подробнее.', time: '14:49', outgoing: true},
+      {text: 'Спасибо. Хочу обсудить ещё один вопрос.', time: '14:49'},
     ],
   }],
   ['lidia-vera', {
@@ -43,7 +49,7 @@ const bookingStages = [
   {status: 'Перенесена по согласию клиента', action: 'Клиент согласился на перенос', at: '14:57'},
   {status: 'Отменена', action: 'Отменить учебную запись', at: '14:58'},
 ];
-const clockLabel = () => ({early: '14:54', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00'}[demoTime.value]);
+const clockLabel = () => ({early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00'}[demoTime.value]);
 let activeThread = initialThread;
 let nextConversation = 101;
 
@@ -55,7 +61,7 @@ function element(tag, text, className) {
 }
 
 function isLive(id) {
-  return id === initialThread && demoTime.value !== 'early';
+  return id === initialThread && ['ongoing','starting','due','multiple','none'].includes(demoTime.value) && Number(find('#capacity-limit').value)>0;
 }
 
 function placeAlert() {
@@ -282,24 +288,37 @@ function renderDemoTime() {
   renderLists();
   if (!activeElement?.isConnected) find('[aria-selected="true"]').focus();
   renderConversation();
-  const due = demoTime.value === 'due';
-  const minutes = { ongoing: 5, starting: 2, multiple: 5 }[demoTime.value];
-  if (!minutes && !due) {
-    bookingAlert.replaceChildren();
+  const state = demoTime.value;
+  const limit = Number(find('#capacity-limit').value);
+  const busy = Number(isLive(initialThread));
+  const due = state === 'due' || state === 'ready';
+  const minutes = {early:11, reserve:10, ongoing:5, starting:2, multiple:5}[state];
+  bookingAlert.replaceChildren();
+  if (!limit) {
+    bookingAlert.append(element('strong','Платные консультации отключены'),element('span','Обычная переписка доступна.'));
     return;
   }
-  bookingAlert.replaceChildren(
-    element('strong', due ? 'Время встречи наступило' : 'Следующая запись через ' + (minutes === 5 ? '5 минут' : '2 минуты')),
-    element('span', 'Сегодня, 15:00 · Алиса Берг · клиент Анна Р.'),
-    element('span', due ? 'Ожидается начало консультации.' : 'Следите за доступностью к началу встречи.'),
-  );
-  if (demoTime.value === 'multiple') {
-    const link = element('a', 'Открыть журнал записей');
-    link.href = '../admin/partner.html#bookings';
-    bookingAlert.append(element('span', 'Ещё 1 пересекающаяся запись.'), link);
+  if (state === 'none') return;
+  if (state === 'released') {
+    bookingAlert.append(element('strong','Окно записи закончилось'),element('span','Резерв снят. Проверьте, состоялась ли встреча.'));
+    return;
   }
+  const beforeReserve = minutes>reserveLead;
+  const remaining = Math.max(0,limit-busy-(state==='multiple'?2:1));
+  const label = beforeReserve ? 'Резерв начнётся за '+reserveLead+' мин. до встречи' :
+    due ? (busy>=limit?'Начало встречи задерживается':'Время встречи наступило') :
+    'До встречи '+minutes+(minutes===2?' минуты':' минут');
+  const note = beforeReserve ? 'Сейчас свободно мест: '+(limit-busy) :
+    (busy>=limit?'Первое свободное место — по записи. Ожидание бесплатно.':
+     (due?'Откройте запись для начала. ':'Место по записи сохранено. ')+
+     (remaining ? 'Для других клиентов доступно мест: '+remaining : 'Новые платные чаты без записи недоступны.'));
+  bookingAlert.append(element('strong',label),element('span','Сегодня, 15:00 · Алиса Берг · клиент Анна Р.'),element('span',note));
+  if (state==='multiple') bookingAlert.append(element('span','Ещё 1 пересекающаяся запись. Проверьте обе встречи.'));
+  const link=element('a','Открыть журнал записей');
+  link.href='../admin/partner.html?demoAgent=kristy&scheduleView=agent#bookings';
+  bookingAlert.append(link);
 }
-
+find('#capacity-limit').addEventListener('change',renderDemoTime);
 mobileLayout.addEventListener('change', placeAlert);
 demoTime.addEventListener('change', renderDemoTime);
 window.addEventListener('pageshow', renderDemoTime);
