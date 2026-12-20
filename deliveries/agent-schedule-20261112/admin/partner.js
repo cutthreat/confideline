@@ -472,6 +472,13 @@
  function booking46Detail(b){
   const stage=model.responseStage(data,b),reserve=model.reserveState(b),candidates=model.replacementCandidates(b);
   let html='<section id="booking46-case" class="proposal-note"><p>Длительность: '+model.bookingLength(b)+' мин · '+(b.confirmationMode==='manual'?'Ручное согласование':'Автоматическое принятие')+'</p>';
+  const movePolicy=model.clientMovePolicy(b),paymentGuard=model.clientBookingProtection(b.clientId||'preview-client'),noShowGuard=model.noShowProtectionForClient(b.clientId||'preview-client');
+  html+='<p>Переносы по инициативе клиента: '+movePolicy.used+' из '+movePolicy.limit+'. По вине сервиса лимит не расходуется.'+(movePolicy.lateLiability?' При будущей отмене сохраняется удержание '+movePolicy.lateLiability+' кредитов; за перенос списания нет.':'')+'</p>';
+  if(paymentGuard.blocked)html+='<p class="text-warning">Новые заявки и принятие предложений недоступны до '+esc(new Date(paymentGuard.blockedUntil).toLocaleString('ru-RU'))+'. Текущие записи, оплата и чат доступны. Серия неоплат: '+paymentGuard.unpaidStreak+'.</p>';
+  if(noShowGuard.pendingAppeal&&noShowGuard.active)html+='<p>Спорный случай исключён из счётчика. Ранее обязательный аванс сохраняется до '+esc(new Date(noShowGuard.retainedUntil).toLocaleString('ru-RU'))+' или решения в пользу клиента, без продления.</p>';
+  html+='<p>Готовность клиента: '+(b.clientReadyAt?'явно отмечено «Я на месте»':'не подтверждена; открытие чата не является отметкой')+'.</p>';
+  if(b.agentDelayNoticeAt)html+='<p class="text-danger">Агент недоступен: администратор уведомлён на старте'+(b.agentDelayRepeatedAt?', уведомление повторено через '+model.readPolicy().delayEscalationMinutes+' минут':'')+'. Место клиента сохранено, санкций клиенту нет.</p>';
+  if(b.startOutcome)html+='<p>Не начата: старт не подтверждён — место свободно. Неявка и пропуск оплаты не засчитаны. '+(b.startOutcome.reason==='proven-client-refusal'?'Доказанный явный отказ: условия поздней отмены, без отметки неявки.':'Весь аванс возвращён / резерв снят без автоматического удержания.')+' Удержано '+b.startOutcome.retainedAmount+'; возврат '+b.startOutcome.refundAmount+'.</p>';
   if(stage)html+='<p role="status">'+esc(stage)+'. Оплата после согласия.</p>';
   if(reserve)html+='<p>Удерживается 1 место из '+reserve.total+' общих мест для платных консультаций.</p>';
   if(b.substituteAgent)html+='<p><strong>Разовая подмена: '+esc(b.substituteAgent)+'</strong>. Только эта встреча; анкета, время и оплата сохранены. Назначение всей анкеты не меняется.</p>';
@@ -663,6 +670,7 @@
  const bookingFromTransfer=Number(new URLSearchParams(location.search).get('booking'));
  if(['no-show','no-show-unclear','no-show-fallback'].includes(demoScenario)&&location.hash==='#bookings'&&!bookingFromTransfer&&entries.some(b=>b.id===4601))openEntry(4601);
  if(demoScenario==='repeat-no-show'&&location.hash==='#bookings'&&!bookingFromTransfer&&entries.some(b=>b.id===4610))openEntry(4610);
+ if(demoScenario==='agent-delay'&&location.hash==='#bookings'&&!bookingFromTransfer&&entries.some(b=>b.id===4651))openEntry(4651);
  if(location.hash==='#bookings'&&bookingFromTransfer&&entries.some(b=>b.id===bookingFromTransfer))openEntry(bookingFromTransfer);
  window.addEventListener('beforeunload',event=>{
   const unsavedAgent=!model.same(draft,agentBaseline);

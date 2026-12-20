@@ -10,7 +10,7 @@ const messages = find('.messages');
 const draft = find('#draft-message');
 const demoTime = find('#demo-time');
 const previewTime = new URLSearchParams(location.search).get('time');
-if (['early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show-reminder','no-show-unclear','no-show-fallback','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
+if (['await-reply','reply-paused','client-busy','delay','both-late','trial-bill','extension-blocked','early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show-reminder','no-show-unclear','no-show-fallback','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
 let reserveLead=10, nsRules={};
 try {
  const savedPolicy=JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat')||'{}');
@@ -64,7 +64,7 @@ const bookingStages = [
   {status: 'Перенесена по согласию клиента', action: 'Клиент согласился на перенос', at: '14:57'},
   {status: 'Отменена', action: 'Отменить учебную запись', at: '14:58'},
 ];
-const clockLabel = () => ({early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show-reminder':'15:05','no-show-unclear':'15:10','no-show-fallback':'15:10','no-show':'15:10', 'no-show-confirmed':'15:10', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
+const clockLabel = () => ({'await-reply':'15:00','reply-paused':'15:02','client-busy':'15:00','delay':'15:05','both-late':'15:10','trial-bill':'15:30','extension-blocked':'15:25',early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show-reminder':'15:05','no-show-unclear':'15:10','no-show-fallback':'15:10','no-show':'15:10', 'no-show-confirmed':'15:10', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
 let activeThread = initialThread;
 let nextConversation = 101;
 
@@ -325,6 +325,31 @@ function renderDemoTime() {
   const due = state === 'due' || state === 'ready';
   const minutes = {early:11, reserve:10, ongoing:5, starting:2, multiple:5, paused:5}[state];
   bookingAlert.replaceChildren();
+  const act=(title,fn,root=bookingAlert)=>{
+    const btn=element('button',title,'btn btn-default');
+    btn.type='button';btn.addEventListener('click',fn);root.append(btn);
+  };
+  const jump=(label,key)=>act(label,()=>{demoTime.value=key;renderDemoTime()});
+  const secs=Number(nsRules.firstReplySeconds||120);
+  const wait=secs%60===0?secs/60+' мин':secs+' с';
+  const cases={
+    'await-reply':['Клиент на месте · ждёт первого ответа','Запуск подтверждён. Занято одно место. Пока агент не ответил, пробные минуты сохранены и списаний нет.'],
+    'reply-paused':['Пауза · ответа нет '+wait,'Агент и администратор получили уведомление. Клиент может ждать, выбрать другое время или отказаться с полным возвратом. Для возобновления нужна готовность обоих. Списано 0.'],
+    'delay':['Клиент ждёт с 15:00 · агент занят','У клиента приоритет. Ожидание бесплатно. Предыдущий разговор продолжается. Администратор получил сигнал о задержке. Только он может назначить замену.'],
+    'both-late':['Клиент пришёл в 15:05 · ответ в 15:10','При свободном графике предложите 25 минут до 15:35. Если продлить окно нельзя, согласуйте остаток, перенос или полный возврат до начала услуги.'],
+    'client-busy':['У клиента уже есть платная консультация','Второй запуск недоступен, в том числе во время пробы, паузы или восстановления связи. Клиент может закончить текущий разговор и вернуться к записи.'],
+    'trial-bill':['30 минут · 3 пробные · 27 платных','27 × 10 = 270 кредитов. '+({none:'С баланса списано 270.',full:'Из резерва 300 освобождено 30.'}[find('#demo-prepayment').value]||'Аванс 60 зачтён. Доплата 210 кредитов.')],
+    'extension-blocked':['Продлить нельзя · следующая запись','В 15:30 платная часть завершится. Перерыв и место следующего клиента сохраняем. Списаний за продление нет.']
+  };
+  if(cases[state]){
+    const [title,note]=cases[state];
+    bookingAlert.append(element('strong',title),element('span',note));
+    if(state==='await-reply')jump('Нет ответа '+wait,'reply-paused');
+    if(state==='delay'){const a=element('a','Открыть запись');a.href='../admin/partner.html?scenario=agent-delay#bookings';bookingAlert.append(a)}
+    if(state==='reply-paused'||state==='await-reply')find('#session-label').textContent=state==='reply-paused'?'Пауза · списано 0':'До первого ответа · списано 0';
+    return;
+  }
+
   if (state.startsWith('no-show')) {
     const payment=find('#demo-prepayment').value;
     const rate=Math.min(Number(nsRules.noShowPercent??50),Number(nsRules.noShowMaximumPercent??100));
@@ -336,11 +361,11 @@ function renderDemoTime() {
     const refund=(paid?'Все '+paid+' кредитов снова доступны. ':'Списаний нет. ')+'Неявка не засчитана.';
     const view=state==='no-show'?auto?'no-show-confirmed':manual?'no-show-unclear':'no-show-fallback':state;
     const details={
-      'no-show-reminder':['Клиенту отправлено напоминание','Ожидаем подключения. Место сохранено, оплата не началась.'],
+      'no-show-reminder':['Клиенту отправлено напоминание','Ждём отметку «Я на месте». Место сохранено, оплата не началась.'],
       'no-show-confirmed':['Клиент не явился · закрыто автоматически','Агент был готов, чат доступен. '+result],
       'no-show-unclear':['На проверке у администратора','До решения удержания и отметки нет. Если за '+hours+' ч с начала нет решения, возвращаем всю сумму.'],
       'no-show-fallback':['Закрыто без удержания','Ручной разбор выключен. '+refund],
-      'no-show-disputed':['Клиент оспорил решение', (manual?'Спор передан администратору. ':'Обращение в поддержке. ')+'До решения случай исключён из подсчёта.'],
+      'no-show-disputed':['Клиент оспорил решение', (manual?'Спор передан администратору. ':'Обращение в поддержке. ')+'Случай исключён из подсчёта. Уже введённый аванс сохраняется до решения в пределах исходного срока.'],
       'no-show-expired':['Срок первичного разбора истёк','Прошло '+hours+' ч с начала встречи. '+refund]
     };
     const [title,description]=details[view];
@@ -353,6 +378,21 @@ function renderDemoTime() {
     const headline = state === 'ending' ? 'До конца записи 5 минут' : state === 'extended' ? 'Продление согласовано' : 'Платная часть записи завершена';
     const note = state === 'ending' ? 'Для продолжения согласуйте продление с клиентом. Без согласия списания прекратятся в 15:30.' : state === 'extended' ? 'Обе стороны согласились. Платная консультация продолжается в согласованном интервале.' : 'Продления нет: списания прекращены в 15:30. Обычная переписка остаётся доступной.';
     bookingAlert.append(element('strong',headline),element('span',note));
+    if(state==='ending'){
+      const options=element('div','');const preview=element('div','');
+      bookingAlert.append(options,preview);
+      for(const n of [5,10,15,30])act('+'+n+' мин',()=>{
+        const till=n===30?'16:00':'15:'+(30+n);
+        preview.replaceChildren(element('span','До '+till+' · ещё '+(10*n)+' кредитов по тарифу записи. '));
+        act('Предложить клиенту',()=>{
+          options.replaceChildren();preview.replaceChildren(element('span','До '+till+' · ждём подтверждения клиента. '));
+          act('Клиент согласился',()=>{bookingAlert.replaceChildren(element('strong','Продлено до '+till),element('span','Свободное время и баланс проверены. Ещё '+n+' мин по 10 кредитов. Проба и аванс повторно не применяются.'))},preview);
+          act('Клиент отказался',()=>{bookingAlert.replaceChildren(element('strong','Окончание в 15:30'),element('span','Дополнительных списаний нет.'))},preview);
+          act('Место уже занято',()=>{demoTime.value='extension-blocked';renderDemoTime()},preview)
+        },preview)
+      },options)
+    }
+
     return;
   }
   if (!limit) {
@@ -369,7 +409,7 @@ function renderDemoTime() {
   const label = beforeReserve ? 'Резерв начнётся за '+reserveLead+' мин. до встречи' :
     due ? (busy>=limit?'Начало встречи задерживается':'Время встречи наступило') :
     'До встречи '+minutes+(minutes===2?' минуты':' минут');
-  const note = beforeReserve ? 'Сейчас свободно мест: '+available :
+  const note = beforeReserve ? 'Сейчас свободно мест: '+available+'. Нельзя продлить разговор за счёт последнего места для брони.' :
     (busy>=limit?'Первое свободное место — по записи. Ожидание бесплатно. Действующие чужие чаты, включая паузу, не прерываются.':
      (due?'Откройте запись для начала. ':'Место по записи сохранено. ')+
      (remaining ? 'Для других клиентов доступно мест: '+remaining : 'Новые платные чаты без записи недоступны.'));
