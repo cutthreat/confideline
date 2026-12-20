@@ -83,6 +83,18 @@
     const override = form.querySelector('[name="agentOverride"]');
     const agent = form.querySelector('[name="overrideAgent"]');
     if (override && agent) { agent.disabled = override.value === 'inherit'; agent.required = !agent.disabled; }
+    const ns = document.getElementById('no-show-summary');
+    if(ns){
+      const fields=form.elements, auto=fields.noShowAuto.value==='1', manual=fields.noShowManualReview.value==='1';
+      const wait=+fields.noShowMinutes.value, reminder=+fields.noShowReminderMinutes.value;
+      const rate=+fields.noShowPercent.value;
+      fields.noShowPercent.setCustomValidity(rate>+fields.noShowMaximumPercent.value?'Удержание превышает заданный предел.':'');
+      ns.textContent=(reminder<wait?'Напоминание через '+reminder+' мин. ':'Напоминание пропускается. ')+
+        'Через '+wait+' мин. место освобождается. '+
+        (auto?'При подтверждённом отсутствии система сама закроет запись и удержит '+rate+'% расчётного аванса. ':'Автоматическое удержание выключено. ')+
+        (manual?(auto?'Спорные случаи':'Возможные неявки')+' получит администратор. Без решения за '+fields.reviewHours.value+' ч от начала встречи вернём всю сумму. ':
+        (auto?'При сомнении вернём всё без отметки. ':'Вернём всё без отметки. ')+'Обращения останутся в поддержке.');
+    }
     const summary = document.getElementById('booking-payment-summary');
     if (summary) summary.textContent = mode === 'none' ? 'Без предоплаты: подтверждение без списания, оплата фактического времени, штрафа за отмену нет.' : mode === 'full' ? 'После согласования времени — 30 минут на резерв полной суммы. Удержания рассчитываются от стандартного аванса.' : 'После согласования времени — 30 минут на аванс. Запись подтверждается после оплаты.';
     const payout=form.querySelector('[name="payoutSchedule"]');

@@ -97,7 +97,7 @@
   $('#booking-workspace').hidden=true;
   const status=model.visibleStatus(b);
   const price=Number.isFinite(b.acceptedPrice)?'<div><span>Цена этой записи</span><strong>'+esc(b.acceptedPrice)+' кредитов / мин</strong></div>':'';
-  const waiting=b.state==='review'?'<p class="role-note">Передано ответственному сотруднику на проверку.</p>':b.proposal?'<p class="role-note">Предложено: '+dateText(b.proposal.date)+' · '+esc(b.proposal.time)+'. '+esc(model.proposalDescription(b))+'</p>':'';
+  const waiting=b.state==='review'?'<p class="role-note">Идёт проверка. Место в чате свободно от этой записи.</p>':b.proposal?'<p class="role-note">Предложено: '+dateText(b.proposal.date)+' · '+esc(b.proposal.time)+'. '+esc(model.proposalDescription(b))+'</p>':'';
   const outcome=model.needsOutcomeCheck(b)?'<p class="role-note">Время встречи наступило. Проверьте состояние консультации в чате.</p>':'';
   const conflict=bookingConflict(b),scheduleConflict=conflict?'<p class="role-note">'+(conflict.scheduleConflictOriginal?'Исходное время вне рабочего графика. ':'')+(conflict.scheduleConflictProposal?'Предложенное время вне рабочего графика. ':'')+'Выберите действие, чтобы решить конфликт.</p>':'';
   el.innerHTML='<button class="journal-back" type="button" data-close-detail>‹ К списку</button><div class="detail-heading"><div><span class="detail-kicker">Запись · '+esc(currentProfile().name)+'</span><h3>'+esc(b.client)+'</h3><p>'+dateText(b.date)+' · '+esc(b.time)+'</p></div><span class="status-pill state-'+esc(status)+'">'+esc(labels[status])+'</span></div><div class="detail-grid"><div><span>Срок / следующее действие</span><strong>'+esc(b.proposal?model.proposalDeadline(b):b.deadline)+'</strong></div><div><span>Ответственный агент</span><strong>'+esc(model.partnerName)+'</strong></div>'+price+'</div>'+scheduleConflict+waiting+outcome+'<div class="booking-actions detail-actions">'+actions(b)+'</div><details class="detail-history"><summary>История записи · '+b.history.length+'</summary><ul>'+b.history.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>';
@@ -116,7 +116,7 @@
    $('#alternative-date').addEventListener('change',()=>updateAlternativeSlots(b));
   } else submit.disabled=false;
   if(action==='withdraw'){const hold=model.holdDescription(b),holdNote=hold?'Прежнее время удерживается. '+hold+'.':'Прежнее время сохраняется, пока запись подтверждена.';head.textContent='Отозвать предложение';body.innerHTML=who+'<p>Предложение другого времени будет отозвано. '+esc(holdNote)+'</p>';submit.textContent='Отозвать предложение';}
-  if(action==='no-show'){head.textContent='Сообщить о возможной неявке';body.innerHTML=who+'<p>Клиент пока не присоединился. Случай будет передан ответственному сотруднику для проверки.</p>';submit.textContent='Сообщить о неявке';}
+  if(action==='no-show'){head.textContent='Сообщить о возможной неявке';body.innerHTML=who+'<p>Система сверит подключение клиента и доступность чата. Сообщение агента само по себе не приводит к удержанию.</p>';submit.textContent='Сообщить о неявке';}
   dialog.showModal();(action==='reschedule'?$('#alternative-date'):$('#action-note')||$('#dialog-cancel')).focus();
  }
  function closeDialog(){dialog.close();if(focusBefore?.isConnected)focusBefore.focus();active=null;}

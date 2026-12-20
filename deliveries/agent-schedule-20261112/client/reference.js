@@ -305,6 +305,8 @@ function showBooking() {
   const policy=booking?.policySnapshot || model.readPolicy();
   const paymentMode=booking?.paymentMode || policy.paymentMode || state.paymentMode;
   find('#booking-cancel-terms').textContent=booking46Terms;
+  find('#booking46-no-show-terms').textContent=booking46NoShowTerms(policy);
+  find('#booking46-policy-copy').textContent=booking46Terms+' '+booking46NoShowTerms(policy);
   const effectivePrepayment=booking46Options().prepaymentMode;
   find('#booking-confirmation-terms').textContent=booking46Confirmation==='manual'?'Агент отвечает за 30 рабочих минут. До согласия оплаты нет. '+(effectivePrepayment==='no'?'Предоплата не требуется.':'После согласия на оплату даётся 30 минут.'):'Время уже согласовано по графику. '+(effectivePrepayment==='no'?'Предоплата не требуется.':'Завершите оформление в течение 30 минут. После этого встреча будет подтверждена.');
   if (!booking) displayedQuote = {price:profile?.price ?? 10, mode:paymentMode, prepaymentMode:booking46Options().prepaymentMode, policy:JSON.stringify(policy)};
@@ -642,7 +644,7 @@ function updateBooking46Result(booking){
  find('#booking-result-price').textContent=duration+' мин × '+booking.acceptedPrice+' кредитов/мин = '+money.total+' кредитов. '+(mode==='no'?'Без предоплаты.':booking.advancePaid?(mode==='full'?'Заблокировано ':'Внесено ')+(booking.advanceAmount??money.due)+' кредитов. Сумма зачтётся в оплату фактического времени.':(mode==='full'?'К резервированию ':'Аванс ')+money.due+' кредитов.');
  if(booking.state==='pending')find('#booking-result-due').textContent='Агент отвечает в течение 30 рабочих минут'+(booking.deadlineAt?' — до '+dateLabel(new Date(booking.deadlineAt)):'')+'. До согласия оплаты нет.';
  if(booking.state==='processing')find('#booking-result-due').textContent=(mode==='full'?'Зарезервируйте кредиты в течение 30 минут':'Внесите аванс в течение 30 минут')+(booking.holdUntil?' — до '+dateLabel(new Date(booking.holdUntil)):'')+'. Если не завершить оформление, время освободится.';
- find('#booking46-policy-copy').textContent=booking46Terms;
+ find('#booking46-policy-copy').textContent=booking46Terms+' '+booking46NoShowTerms(booking.policySnapshot||model.bookingPolicy());
  find('#booking46-pay').hidden=booking.state!=='processing'||Boolean(booking.advancePaid)||mode==='no';
  find('#booking46-pay').textContent=(mode==='full'?'Зарезервировать ':'Внести ')+money.due+' кредитов';
  find('#booking46-cancel').hidden=!['processing','confirmed'].includes(booking.state);
@@ -680,6 +682,16 @@ if(location.hash.startsWith('#booking-')&&!find('#booking').open){const profileI
 
 if((booking46Query.has('confirmation')||booking46Query.has('prepayment'))&&location.hash.startsWith('#booking-')){creatingBooking=true;currentBookingId=null;showBooking();}
 
+function booking46NoShowTerms(policy=model.bookingPolicy()){
+ const percent=Math.min(policy.noShowPercent??50,policy.noShowMaximumPercent??policy.noShowMaxPercent??100);
+ const automatic=policy.noShowAuto!==false&&policy.noShowAuto!==0;
+ const manual=policy.noShowManualReview!==false&&policy.noShowManualReview!==0;
+ const wait=policy.noShowMinutes??10, hours=policy.reviewHours??24;
+ const autoText=automatic?'Если вы не подключитесь за '+wait+' мин., а эксперт и чат будут доступны, запись закроется автоматически. ':manual?'Если вы не подключитесь за '+wait+' мин., обстоятельства проверит администратор. ':'Через '+wait+' мин. ожидания закроем встречу без удержания и отметки. ';
+ const charge=automatic||manual?'При подтверждённой неявке удержим '+percent+'% обычного аванса. Без предоплаты списаний нет. ':'';
+ const doubtful=manual?'При спорных данных и отсутствии решения за '+hours+' ч с начала встречи вернём всё. ':automatic?'При спорных данных вернём всё сразу. ':'';
+ return autoText+charge+doubtful+'При сбое связи на сайте или задержке эксперта неявка не засчитывается. Решение можно оспорить через поддержку.';
+}
 function updateBooking46NoShow(booking){
  const review=booking.noShowReview||booking.noShowDecision;
  find('#booking46-no-show').hidden=!review;
@@ -687,28 +699,31 @@ function updateBooking46NoShow(booking){
  find('#booking46-support').hidden=true;
  find('#booking46-appeal-status').textContent='';
  if(!review)return;
- const status=review.status||'pending',pending=status==='pending',appealed=status==='appealed';
- const reason={ 'client-absent':'По данным встречи клиент не подключился.',technical:'Обнаружен технический сбой.',deadline:'Истекли 24 часа от начала встречи без решения.', 'client-present':'Участие клиента подтверждено.', 'insufficient-evidence':'Недостаточно данных для подтверждения неявки.' }[review.reason]||'Администратор сверяет участие клиента и работу связи.';
- const titles={pending:'Возможная неявка — на проверке',confirmed:'Неявка подтверждена администратором',appealed:'Решение оспорено — повторная проверка',reversed:'Неявка не подтверждена',expired:'Проверка завершена без подтверждения'};
+ const status=review.status||'pending',pending=status==='pending',appealed=status==='appealed',automatic=Boolean(review.automatic||review.source==='automatic'),supportOnly=Boolean(review.supportOnly),resumed=booking.state==='confirmed'&&status==='reversed';
+ const reason={ 'client-absent':'Клиент не подключился. Доступность агента, работа связи и отсутствие услуги подтверждены.',technical:'Подтверждён технический сбой: неявка клиента исключена.', 'agent-absent':'Агент отсутствовал: неявка клиента исключена.',deadline:'За 24 часа от начала встречи не получено решения.', 'client-present':'Участие клиента подтверждено.', 'insufficient-evidence':'Недостаточно данных для подтверждения неявки.', 'manual-disabled':'Недостаточно данных для удержания: полный возврат без отметки неявки.' }[review.reason]||'Данные встречи неоднозначны: требуется уточнить участие клиента и работу связи.';
+ const titles={pending:'Обстоятельства встречи на проверке',confirmed:automatic?'Встреча отменена — неявка подтверждена автоматически':'Встреча отменена — неявка подтверждена',appealed:supportOnly?'Обращение передано в поддержку':'Решение оспорено — повторная проверка',reversed:resumed?'Вы подключились — встреча доступна':'Встреча отменена — полный возврат',expired:'Проверка завершена — полный возврат'};
  find('#booking-result h3').textContent=titles[status]||'Результат проверки';
- find('#booking46-no-show-title').textContent=titles[status]||'Результат проверки';
- find('#booking-result-due').textContent=pending?'После 10 минут отсутствия начинается только проверка администратора. Автоматического штрафа нет.':appealed?'Ваше пояснение сохранено. Случай не учитывается как подтверждённая неявка до нового решения.':review.decidedAt?'Решение от '+dateLabel(new Date(review.decidedAt))+'.':'Администратор рассматривает обстоятельства встречи.';
+ find('#booking46-no-show-title').textContent='Причина и расчёт';
+ find('#booking-result-due').textContent=pending?'Удержание пока не назначено. Проверка до '+dateLabel(new Date(booking.reviewDeadlineAt||(+bookingInstant(booking)+24*3600000)))+'.':appealed?(supportOnly?'Обращение рассматривает поддержка. Автоматической передачи администратору нет.':'Ваше пояснение принято для повторной проверки. До нового решения случай не учитывается как подтверждённая неявка.'):(automatic?'Рассчитано автоматически. ':'')+(review.decidedAt?'Решение от '+dateLabel(new Date(review.decidedAt))+'.':'Расчёт сохранён.');
  find('#booking46-no-show-reason').textContent=reason+(review.note?' '+review.note:'');
  const money=booking46Money(booking.acceptedPrice??10,booking46Duration(booking),'advance',booking.policySnapshot);
  const paid=booking.advancePaid?(Number(booking.advanceAmount)||0):0;
  const held=Number.isFinite(review.retainedAmount)?review.retainedAmount:Number(booking.retainedAmount)||0;
  const returned=Number.isFinite(review.refundAmount)?review.refundAmount:Number(booking.refundAmount)||0;
- find('#booking46-no-show-money').textContent=pending?'Стоимость встречи '+money.total+' кредитов. Обычный аванс '+money.advance+' кредитов. До решения удержание не назначено. '+(paid?'По внесённой сумме '+paid+' кредитов ожидается расчёт.':'Предоплата не вносилась.'):'Стоимость встречи '+money.total+' кредитов; обычный аванс '+money.advance+' кредитов. '+(status==='confirmed'||appealed?'По решению удержано '+held+' кредитов (от обычного аванса, а не от полного резерва); освобождено или возвращено '+returned+' кредитов.':'Удержание '+held+' кредитов; освобождено или возвращено '+returned+' кредитов.');
- find('#booking-result-price').textContent=pending?'Внесено или зарезервировано '+paid+' кредитов. До решения администратора штраф не назначен.':'Внесено или зарезервировано '+paid+' кредитов; по сохранённому расчёту удержание '+held+', освобождение или возврат '+returned+' кредитов.';
- find('#booking46-no-show-status').textContent=pending?'Если проверка не закончится в течение 24 часов от начала встречи, случай не попадёт в счётчик.':appealed?'Оспоренный случай исключён из счётчика до нового решения. Сохранённый расчёт показан выше; результат повторной проверки ещё не определён.':status==='confirmed'?(review.appealedAt?'Решение оставлено в силе. Повторного списания нет.':'Вы можете оспорить решение. На время пересмотра случай не учитывается.'):'Этот случай не учитывается как подтверждённая неявка.';
+ find('#booking46-no-show-money').textContent='Стоимость встречи '+money.total+' кредитов. Обычный аванс '+money.advance+' кредитов. '+(pending?'До решения удержание не назначено. '+(paid?'По внесённой сумме '+paid+' кредитов ожидается расчёт.':'Предоплата не вносилась.'):'Удержано '+held+' кредитов'+(held?' из обычного аванса':'')+'; освобождено или возвращено '+returned+' кредитов.'+(paid?'':' Без предоплаты удержание — 0.'));
+ find('#booking-result-price').textContent=paid?'Внесено или зарезервировано '+paid+' кредитов.':'Предоплата не вносилась.';
+ find('#booking46-no-show-status').textContent=pending?'Если за '+(booking.policySnapshot?.reviewHours??24)+' ч от начала проверка не завершится, вся внесённая сумма вернётся, отметки неявки не будет.':appealed?'Случай не учитывается как подтверждённая неявка до нового решения. Предыдущий расчёт сохранён до результата рассмотрения.':status==='confirmed'?'Случай учитывается с даты встречи. При обжаловании отметку временно снимем.':'Случай не учитывается как подтверждённая неявка. Решение можно оспорить через поддержку.';
  find('#booking46-support-link').textContent='Обращение '+(review.supportId||'по записи №'+booking.id)+' в поддержку';
  find('#booking46-support-context').textContent='Запись №'+booking.id+' · '+(review.supportId?'обращение '+review.supportId:'проверка встречи')+'. '+reason;
  find('#booking46-support-title').textContent='Обращение '+(review.supportId||'по записи №'+booking.id);
- find('#booking46-appeal-open').hidden=status!=='confirmed'||Boolean(review.appealedAt);
- find('#booking46-appeal-form').hidden=status!=='confirmed'||Boolean(review.appealedAt);
+ const canAppeal=['confirmed','reversed','expired'].includes(status)&&!review.appealedAt;
+ find('#booking46-appeal-open').hidden=!canAppeal;
+ find('#booking46-appeal-form').hidden=!canAppeal;
  find('#booking46-appeal-note').value=review.appealNote||'';
- find('#booking-start-status').textContent='Платная консультация не запускается автоматически. Проверку неявки и решение по оплате выполняет администратор.';
- if(appealed)find('#booking46-appeal-status').textContent='Пояснение принято в локальном макете'+(review.appealedAt?' '+dateLabel(new Date(review.appealedAt)):'')+'. Реальной отправки нет.';
+ find('#booking-start-status').textContent='Эта запись закрыта без проведения консультации. Платное время не начислялось.';
+ if(pending)find('#booking-start-status').textContent='Встреча не начата. Платное время не начислялось.';
+ if(resumed)find('#booking-start-status').textContent='Откройте чат и согласуйте начало вручную. Оплачивается фактическое время; ожидание бесплатно.';
+ if(appealed)find('#booking46-appeal-status').textContent=supportOnly?'Пояснение принято поддержкой. Автоматической передачи администратору нет.':'Пояснение принято для повторной проверки.';
 }
 function openBooking46Support(event){
  event?.preventDefault();find('#booking46-support').hidden=false;find('#booking46-support-title').focus();
@@ -720,6 +735,6 @@ find('#booking46-appeal-form').addEventListener('submit',event=>{
  event.preventDefault();const note=find('#booking46-appeal-note').value.trim();
  if(!note){find('#booking46-appeal-note').setCustomValidity('Добавьте пояснение для повторной проверки.');find('#booking46-appeal-note').reportValidity();return;}
  const result=model.clientAppealNoShow?.(currentBookingId,bookingProfile,{note})||{error:'Повторная проверка этого примера временно недоступна.'};
- if(!result.error)showBooking();find('#booking46-support').hidden=false;find('#booking46-appeal-status').textContent=result.error||'Пояснение сохранено в локальном макете. Случай исключён из счётчика до нового решения; реальной отправки нет.';
+ if(!result.error)showBooking();find('#booking46-support').hidden=false;find('#booking46-appeal-status').textContent=result.error||(result.booking?.noShowReview?.supportOnly?'Обращение принято поддержкой. Автоматической передачи администратору нет.':'Пояснение принято для повторной проверки. Случай не учитывается до нового решения.');
 });
 find('#booking46-appeal-note').addEventListener('input',()=>find('#booking46-appeal-note').setCustomValidity(''));

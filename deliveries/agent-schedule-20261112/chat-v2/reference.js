@@ -10,10 +10,11 @@ const messages = find('.messages');
 const draft = find('#draft-message');
 const demoTime = find('#demo-time');
 const previewTime = new URLSearchParams(location.search).get('time');
-if (['early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
-let reserveLead=10;
+if (['early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show-reminder','no-show-unclear','no-show-fallback','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
+let reserveLead=10, nsRules={};
 try {
  const savedPolicy=JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat')||'{}');
+ nsRules=savedPolicy||{};
  if (Number.isInteger(Number(savedPolicy.paidCapacity)) && savedPolicy.paidCapacity>=0 && savedPolicy.paidCapacity<=5) find('#capacity-limit').value=String(savedPolicy.paidCapacity);
  if (Number.isInteger(Number(savedPolicy.reserveMinutes)) && savedPolicy.reserveMinutes>=0) reserveLead=Number(savedPolicy.reserveMinutes);
  if (['instant','agent'].includes(savedPolicy.confirmationMode)) find('#demo-confirmation').value=savedPolicy.confirmationMode;
@@ -63,7 +64,7 @@ const bookingStages = [
   {status: 'Перенесена по согласию клиента', action: 'Клиент согласился на перенос', at: '14:57'},
   {status: 'Отменена', action: 'Отменить учебную запись', at: '14:58'},
 ];
-const clockLabel = () => ({early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show':'15:10', 'no-show-confirmed':'15:15', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
+const clockLabel = () => ({early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show-reminder':'15:05','no-show-unclear':'15:10','no-show-fallback':'15:10','no-show':'15:10', 'no-show-confirmed':'15:10', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
 let activeThread = initialThread;
 let nextConversation = 101;
 
@@ -325,22 +326,26 @@ function renderDemoTime() {
   const minutes = {early:11, reserve:10, ongoing:5, starting:2, multiple:5, paused:5}[state];
   bookingAlert.replaceChildren();
   if (state.startsWith('no-show')) {
-    const money = find('#demo-prepayment').value;
-    const headlines = {'no-show':'Клиент не пришёл · передано администратору', 'no-show-confirmed':'Неявка подтверждена администратором', 'no-show-disputed':'Неявка оспорена · ожидается решение', 'no-show-expired':'Срок решения истёк · возврат или освобождение резерва'};
-    const details = {
-      'no-show':'Встреча на 15:00. К 15:10 клиент не подключился, агент доступен. Решение до 15:00 завтра. Пока случай не засчитан.',
-      'no-show-confirmed':'Администратор подтвердил отсутствие клиента. По умолчанию после двух таких случаев за 30 дней для новой записи без предоплаты потребуется аванс. Второй платёж при авансе или полном резерве не нужен.',
-      'no-show-disputed':'Клиент оспорил решение. До пересмотра случай исключён из подсчёта. Место в чате свободно от этой брони.',
-      'no-show-expired':'С начала встречи прошли 24 часа. Решения нет. Неявка не засчитана, место освобождено.'
+    const payment=find('#demo-prepayment').value;
+    const rate=Math.min(Number(nsRules.noShowPercent??50),Number(nsRules.noShowMaximumPercent??100));
+    const auto=Number(nsRules.noShowAuto??1)===1, manual=Number(nsRules.noShowManualReview??1)===1;
+    const hours=Number(nsRules.reviewHours||24);
+    const paid=payment==='full'?300:payment==='advance'?60:0;
+    const kept=paid?Math.floor(60*rate+1e-8)/100:0;
+    const result=paid?'Удержано '+kept+' из '+paid+' кредитов ('+rate+'% аванса 60). Снова доступно '+(paid-kept)+'.':'Предоплаты не было. Списано 0.';
+    const refund=(paid?'Все '+paid+' кредитов снова доступны. ':'Списаний нет. ')+'Неявка не засчитана.';
+    const view=state==='no-show'?auto?'no-show-confirmed':manual?'no-show-unclear':'no-show-fallback':state;
+    const details={
+      'no-show-reminder':['Клиенту отправлено напоминание','Ожидаем подключения. Место сохранено, оплата не началась.'],
+      'no-show-confirmed':['Клиент не явился · закрыто автоматически','Агент был готов, чат доступен. '+result],
+      'no-show-unclear':['На проверке у администратора','До решения удержания и отметки нет. Если за '+hours+' ч с начала нет решения, возвращаем всю сумму.'],
+      'no-show-fallback':['Закрыто без удержания','Ручной разбор выключен. '+refund],
+      'no-show-disputed':['Клиент оспорил решение', (manual?'Спор передан администратору. ':'Обращение в поддержке. ')+'До решения случай исключён из подсчёта.'],
+      'no-show-expired':['Срок первичного разбора истёк','Прошло '+hours+' ч с начала встречи. '+refund]
     };
-    const amount = money==='full' ? 300 : money==='advance' ? 60 : 0;
-    const result = !amount?'Без предоплаты. Списаний нет.':state==='no-show'?'Автоматического удержания нет. Предел удержания по этой записи — 60 кредитов.':state==='no-show-expired'?'Снова доступно '+amount+' кредитов. Удержано 0.':'По первичному решению удержано 30 кредитов (50% аванса 60). Снова доступно '+(amount-30)+' кредитов.';
-    bookingAlert.append(element('strong',headlines[state]),element('span',details[state]),element('span',result));
-    if (state==='no-show') {
-      const link=element('a','Пример проверки у администратора');
-      link.href='../admin/partner.html?scenario=no-show#bookings';
-      bookingAlert.append(link);
-    }
+    const [title,description]=details[view];
+    bookingAlert.append(element('strong',title),element('span',description));
+    if(view!=='no-show-reminder')bookingAlert.append(element('span','Резерв места снят.'));
     return;
   }
 
@@ -356,7 +361,7 @@ function renderDemoTime() {
   }
   if (state === 'none') return;
   if (state === 'released') {
-    bookingAlert.append(element('strong','Окно записи закончилось'),element('span','Резерв снят. Неявку после 10 минут определяет только администратор; решение в течение 24 часов от назначенного начала, удержание 0–100% расчётного аванса по сохранённой ставке, без предоплаты 0. Без решения возврат/освобождение и событие не учитывается. Подмена — только решением администратора при невыходе. Доступны перенос или отмена.'));
+    bookingAlert.append(element('strong','Окно записи закончилось'),element('span','Резерв снят. Итог зависит от подключения клиента и доступности чата. Само окончание времени не подтверждает неявку.'));
     return;
   }
   const beforeReserve = minutes>reserveLead;
