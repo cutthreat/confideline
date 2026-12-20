@@ -10,7 +10,7 @@ const messages = find('.messages');
 const draft = find('#draft-message');
 const demoTime = find('#demo-time');
 const previewTime = new URLSearchParams(location.search).get('time');
-if (['short-funds','funds-paused','funds-resumed','absent','await-reply','reply-paused','client-busy','delay','both-late','trial-bill','extension-blocked','early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show-reminder','no-show-unclear','no-show-fallback','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
+if (['funds-checkout','funds-expired','short-funds','funds-paused','funds-resumed','absent','await-reply','reply-paused','client-busy','delay','both-late','trial-bill','extension-blocked','early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show-reminder','no-show-unclear','no-show-fallback','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
 let reserveLead=10, nsRules={};
 try {
  const savedPolicy=JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat')||'{}');
@@ -64,7 +64,7 @@ const bookingStages = [
   {status: 'Перенесена по согласию клиента', action: 'Клиент согласился на перенос', at: '14:57'},
   {status: 'Отменена', action: 'Отменить учебную запись', at: '14:58'},
 ];
-const clockLabel = () => ({'short-funds':'15:00','funds-paused':'15:07','funds-resumed':'15:10','absent':'15:00','await-reply':'15:00','reply-paused':'15:02','client-busy':'15:00','delay':'15:05','both-late':'15:10','trial-bill':'15:30','extension-blocked':'15:25',early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show-reminder':'15:05','no-show-unclear':'15:10','no-show-fallback':'15:10','no-show':'15:10', 'no-show-confirmed':'15:10', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
+const clockLabel = () => ({'funds-checkout':'15:02','funds-expired':fundsDeadline(7),'short-funds':'15:00','funds-paused':'15:07','funds-resumed':'15:10','absent':'15:00','await-reply':'15:00','reply-paused':'15:02','client-busy':'15:00','delay':'15:05','both-late':'15:10','trial-bill':'15:30','extension-blocked':'15:25',early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show-reminder':'15:05','no-show-unclear':'15:10','no-show-fallback':'15:10','no-show':'15:10', 'no-show-confirmed':'15:10', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
 let activeThread = initialThread;
 let nextConversation = 101;
 
@@ -75,8 +75,16 @@ function element(tag, text, className) {
   return node;
 }
 
+function fundsLimit(){
+ const n=Number(nsRules['Settings[paidSessionManualPauseSeconds]']);
+ return Number.isSafeInteger(n)&&n>0?n:300;
+}
+function fundsDeadline(min){
+ const s=Math.min(1800,min*60+fundsLimit());
+ return '15:'+String(Math.floor(s/60)).padStart(2,'0')+(s%60?':'+String(s%60).padStart(2,'0'):'');
+}
 function isLive(id) {
-  return id === initialThread && ['ongoing','starting','due','multiple','none','paused','ending','extended'].includes(demoTime.value);
+  return id === initialThread && ['short-funds','funds-checkout','funds-paused','funds-resumed','ongoing','starting','due','multiple','none','paused','ending','extended'].includes(demoTime.value);
 }
 
 function placeAlert() {
@@ -314,6 +322,9 @@ find('#demo-booking').addEventListener('click', event => {
 });
 
 function renderDemoTime() {
+  const resume=demoTime.querySelector('option[value="funds-resumed"]');
+  if(resume)resume.disabled=fundsLimit()<=180;
+  if(demoTime.value==='funds-resumed'&&fundsLimit()<=180)demoTime.value='funds-expired';
   const activeElement = document.activeElement;
   renderLists();
   if (!activeElement?.isConnected) find('[aria-selected="true"]').focus();
@@ -336,7 +347,9 @@ function renderDemoTime() {
     'absent':['Запись на эту смену закрыта','Подтверждён невыход агента. Предложения на это время недоступны по всем его анкетам. Существующие встречи сохранены для администратора.'],
     'await-reply':['Клиент на месте · ждёт первого ответа','Запуск подтверждён. Занято одно место. Пока агент не ответил, пробные минуты сохранены и списаний нет.'],
     'short-funds':['Встреча до 15:30','Отсчёт начался с первого ответа. Клиент может пополнить баланс прямо в чате.'],
-    'funds-paused':['Пауза на пополнение','Прошло 7 платных минут. Списания остановлены. Место за клиентом до завершения сеанса. После пополнения дождитесь подтверждения клиента.'],
+    'funds-checkout':['Клиент перешёл к оплате · пауза до '+fundsDeadline(2),'Прошло 2 платные минуты. Место сохранено. Ждём, пока клиент продолжит разговор. Время паузы не оплачивается.'],
+    'funds-paused':['Пауза на пополнение до '+fundsDeadline(7),'Прошло 7 платных минут. Списания остановлены, одно место занято. Клиент сам возобновит разговор. Повторный переход к оплате не меняет срок.'],
+    'funds-expired':['Место освобождено в '+fundsDeadline(7),'Клиент не возобновил разговор. В расчёте 7 платных минут. Позднее зачисление не возобновляет сеанс.'],
     'funds-resumed':['Встреча продолжается до 15:30','Клиент пополнил баланс и продолжил разговор. Осталось 20 минут. За три минуты паузы списаний нет.'],
     'reply-paused':['Пауза · ответа нет '+wait,'Агент и администратор получили уведомление. Клиент может ждать, выбрать другое время или отказаться с полным возвратом. Для возобновления нужна готовность обоих. Списано 0.'],
     'delay':['Клиент ждёт с 15:00 · агент занят','У клиента приоритет. Ожидание бесплатно. Предыдущий разговор продолжается. Администратор получил сигнал о задержке. Только он может назначить замену.'],
@@ -348,8 +361,14 @@ function renderDemoTime() {
   if(cases[state]){
     const [title,note]=cases[state];
     bookingAlert.append(element('strong',title),element('span',note));
-    if(state==='short-funds'){find('#session-label').textContent='Консультация до 15:30';jump('Средства закончились','funds-paused');}
-    if(state==='funds-paused'){find('#session-label').textContent='Пауза · время не оплачивается';jump('Клиент пополнил и продолжил','funds-resumed');}
+    if(state==='short-funds'){find('#session-label').textContent='Консультация до 15:30';jump('Клиент перешёл к оплате','funds-checkout');jump('Средства закончились','funds-paused');}
+    if(state==='funds-checkout')find('#session-label').textContent='Пауза до '+fundsDeadline(2);
+    if(state==='funds-expired')find('#session-label').textContent='Встреча завершена';
+    if(state==='funds-paused'){
+     find('#session-label').textContent='Пауза до '+fundsDeadline(7);
+     if(fundsLimit()>180)jump('Клиент пополнил и продолжил','funds-resumed');
+     jump('Время паузы истекло','funds-expired');
+    }
     if(state==='funds-resumed')find('#session-label').textContent='Консультация · осталось 20 мин';
     if(state==='await-reply')jump('Нет ответа '+wait,'reply-paused');
     if(state==='absent'){const a=element('a','Затронутые встречи');a.href='../admin/partner.html?scenario=agent-absent#bookings';bookingAlert.append(a)}

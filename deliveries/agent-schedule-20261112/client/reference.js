@@ -759,7 +759,15 @@ function updateBooking46R5Record(booking){
  const policy=model.clientMovePolicy?.(booking),notice=find('#booking46-r5-record');notice.hidden=!policy;
  if(policy){notice.textContent='Переносы по вашей инициативе: '+policy.used+' из '+policy.limit+'. Осталось '+policy.remaining+'.'+(policy.lateLiability?' При отмене сохраняется ранее возникшее удержание '+policy.lateLiability+' кредитов, даже после переноса.':' Прежняя запись действует до согласия на новое время.');if(policy.remaining===0)find('#booking46-reschedule').disabled=true;else find('#booking46-reschedule').disabled=false;}
 }
-function booking46ArrivalNew(){const low=new URLSearchParams(location.search).get('funds')==='low';return {trial:low?0:3,rate:10,kind:'ontime',ready:false,readyAt:null,chatOpened:false,closed:false,clientAgreed:false,agentAgreed:false,started:false,paused:false,finished:false,elapsed:0,current:0,extension:0,compensation:false,schedule:'free',balance:low?70:300,otherChat:false,remainder:false,serviceDelayed:false,needsTopup:false,message:''};}
+function booking46ArrivalNew(){const low=new URLSearchParams(location.search).get('funds')==='low';const state={trial:low?0:3,rate:10,kind:'ontime',ready:false,readyAt:null,chatOpened:false,closed:false,clientAgreed:false,agentAgreed:false,started:false,paused:false,finished:false,elapsed:0,current:0,extension:0,compensation:false,schedule:'free',balance:low?70:300,otherChat:false,remainder:false,serviceDelayed:false,needsTopup:false,message:'',payStage:'',pack:0,pauseEnd:null,pauseSeconds:booking46PauseSeconds()};
+ const step=new URLSearchParams(location.search).get('step');
+ if(low&&['active','empty','last'].includes(step)){
+  const spent=step==='empty'?7:step==='last'?28:2;
+  Object.assign(state,{current:spent,elapsed:spent,readyAt:0,ready:true,agentAgreed:true,clientAgreed:true,started:true,balance:step==='last'?290:70,message:'Консультация идёт.'});
+  if(spent===7){booking46PauseForPayment(state,30);state.message='Средства закончились. Списания остановлены.';}
+ }
+ return state;
+}
 function booking46ArrivalPlan(state){
  const delays={ontime:[0,0],client:[5,0],agent:[0,7],both:[5,10]},[expectedClient,agent]=delays[state.kind]||delays.ontime,client=Math.max(expectedClient,state.readyAt??0);
  const start=Math.max(client,agent),duration=30-client,desiredEnd=start+duration;
@@ -777,6 +785,75 @@ function booking46Budget(s,plan,available){
  const paidMinutes=Math.min(left-trial,Math.floor(credits/s.rate));
  return {billed,credits,left,trial,paidMinutes,playable:trial+paidMinutes,shortfall:Math.max(0,(left-trial)*s.rate-credits)};
 }
+function booking46PauseSeconds(){
+ try{
+  const settings=JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat')||'{}');
+  const value=Number(settings['Settings[paidSessionManualPauseSeconds]']);
+  if(Number.isSafeInteger(value)&&value>0)return value;
+ }catch{}
+ return 300;
+}
+function booking46Deadline(seconds){
+ const sec=seconds%60;
+ return booking46ArrivalClock(Math.floor(seconds/60))+(sec?':'+String(sec).padStart(2,'0'):'');
+}
+function booking46PauseForPayment(s,end){
+ s.paused=true;
+ if(s.pauseEnd==null)s.pauseEnd=Math.min(end*60,s.current*60+s.pauseSeconds);
+}
+function booking46Packs(){return [100,250,500];}
+function booking46Pay(id){return find('#booking46-pay-'+id);}
+function booking46PaymentView(s,plan,b,need){
+ const ended=s.finished||s.closed;
+ const choosing=s.payStage==='choose',checkout=s.payStage==='checkout',pending=s.payStage==='pending';
+ const rec=booking46Packs().find(n=>n>=need);
+ const showPause=s.pauseEnd!=null&&!ended;
+ const timer=booking46Pay('timer');
+ timer.hidden=!showPause;
+ timer.textContent=showPause?'Списания на паузе. Продолжите до '+booking46Deadline(s.pauseEnd)+'. Место сохранено.':'';
+ booking46Pay('box').hidden=!s.payStage;
+ booking46Pay('choose').hidden=!choosing;
+ booking46Pay('charge').hidden=!checkout;
+ booking46Pay('pending').hidden=!pending;
+ booking46Pay('title').textContent=choosing?'Выберите пакет':checkout?'Оплата пакета · '+s.pack+' кредитов':'Платёж проверяется · '+s.pack+' кредитов';
+ if(choosing){
+  const select=booking46Pay('packages');
+  for(const opt of select.options){
+   const n=Number(opt.value);
+   const minutes=Math.min(b.left,Math.floor((b.credits+n)/s.rate)+b.trial);
+   opt.textContent=n+' кредитов · '+minutes+' мин'+(rec===n?' · рекомендуем':'');
+  }
+  select.value=String(s.pack);
+  const after=s.pack-need;
+  booking46Pay('info').textContent=(s.needsTopup?'С учётом продления':'До конца записи')+' не хватает '+need+' кредитов. '+(after>=0?'После использования всего времени останется '+after+' кредитов.':'До полной суммы останется '+(-after)+' кредитов.');
+ }
+ if(pending)booking46Pay('pending-info').textContent=ended?'Сеанс закрыт. После подтверждения кредиты останутся на балансе.':'Вы в том же чате. Повторять платёж не нужно. Учитываем только уже доступные минуты.';
+}
+function booking46Payment(s,plan,b,action){
+ const inactive=s.finished||s.closed;
+ if(action==='topup'&&!inactive&&!s.payStage){
+  const need=Math.max(0,(b.left-b.trial+(s.needsTopup||0))*s.rate-b.credits);
+  if(!need)return;
+  s.pack=booking46Packs().find(n=>n>=need)||booking46Packs().at(-1);
+  s.payStage='choose';
+  s.message=s.started&&!s.paused?'Разговор продолжается до перехода к оплате.':'Выберите пакет кредитов.';
+ }else if(action==='back'&&s.payStage==='choose'){
+  s.payStage='';s.message='Вы вернулись в чат.';
+ }else if(action==='checkout'&&s.payStage==='choose'&&!inactive){
+  if(s.started)booking46PauseForPayment(s,plan.end);
+  s.payStage='checkout';s.message='Ожидаем оплату. Списаний за разговор нет.';
+ }else if(action==='pending'&&s.payStage==='checkout'){
+  s.payStage='pending';s.message='Ожидаем подтверждение платежа.';
+ }else if(['reject','cancel'].includes(action)&&['checkout','pending'].includes(s.payStage)){
+  s.payStage='';s.message=(action==='reject'?'Платёж отклонён.':'Оплата отменена.')+' Баланс не изменился.'+(inactive?' Встреча закрыта.':s.paused&&b.playable?' Чтобы вернуться к разговору, нажмите «Продолжить».':'');
+ }else if(action==='paid'&&['checkout','pending'].includes(s.payStage)){
+  const n=s.pack;
+  s.payStage='';s.pack=0;s.balance+=n;s.needsTopup=false;
+  const balance=find('#booking46-arrival-balance');
+  if(!Array.from(balance.options).some(o=>o.value===String(s.balance)))balance.add(new Option(s.balance+' кредитов',String(s.balance)));
+  s.message='Зачислено '+n+' кредитов. '+(inactive?'Встреча завершена. Кредиты остаются на балансе.':s.started?(s.paused?'Нажмите «Продолжить», чтобы возобновить разговор.':'Вы в том же чате.'):'Вы вернулись к записи. Консультация не запущена.');
+ }
+}
 function updateBooking46Arrival(booking){
  const section=find('#booking46-arrival');section.hidden=configScenario!=='arrival';if(section.hidden)return;
  if(!booking46ArrivalState||(booking46ArrivalState.bookingId&&booking46ArrivalState.bookingId!==booking.id))booking46ArrivalState=booking46ArrivalNew();booking46ArrivalState.bookingId=booking.id;
@@ -785,9 +862,9 @@ function updateBooking46Arrival(booking){
  find('#booking46-mark-ready').hidden=true;
  find('#booking-result h3').textContent=state.closed?(state.outcome==='not-started'?'Не начата':'Встреча закрыта'):state.finished?'Встреча завершена':'Ваша встреча';
  if(state.closed||state.finished){find('#booking46-cancel').hidden=true;find('#booking46-reschedule').hidden=true;}
- find('#booking46-arrival-status').textContent=state.message||(state.ready?'Вы на месте с '+booking46ArrivalClock(state.readyAt)+'. Ожидание бесплатно.':state.chatOpened?'Чат открыт. Явка пока не отмечена.':'Явка пока не отмечена.');
+ find('#booking46-arrival-status').textContent=state.message||(state.started?(state.paused?'Консультация на паузе.':'Консультация идёт.'):'')||(state.ready?'Вы на месте с '+booking46ArrivalClock(state.readyAt)+'. Ожидание бесплатно.':state.chatOpened?'Чат открыт. Явка пока не отмечена.':'Явка пока не отмечена.');
  find('#booking46-arrival-plan').textContent='Клиент: '+booking46ArrivalClock(plan.client)+', агент: '+booking46ArrivalClock(plan.agent)+'. После согласования доступно '+plan.minutes+' мин с '+booking46ArrivalClock(plan.start)+' до '+booking46ArrivalClock(plan.end)+'.'+(plan.compensationNeeded?' Полная компенсация задержки агента: '+plan.duration+' минут до '+booking46ArrivalClock(plan.desiredEnd)+', только по согласию и свободному графику.':'');
- find('#booking46-arrival-alternatives').hidden=!plan.compensationBlocked&&!state.serviceDelayed;
+ find('#booking46-arrival-alternatives').hidden=state.started||state.closed||!plan.compensationBlocked&&!state.serviceDelayed;
  const {billed,credits,left,trial,paidMinutes,playable,shortfall}=booking46Budget(state,plan,available);
  const amount=Math.max(0,(left-trial+(state.needsTopup||0))*state.rate-credits);
  const hint=find('#booking46-arrival-funds');
@@ -799,24 +876,47 @@ function updateBooking46Arrival(booking){
  for(const id of ['agree','agent-agree','first-reply'])find('#booking46-arrival-'+id).hidden=state.started;
  find('#booking46-arrival-balance').closest('label').hidden=state.started;
  const topUp=find('#booking46-arrival-topup');
- topUp.textContent='Пополнить на '+amount+' кредитов'+(state.needsTopup?' для продления':'');
-
+ topUp.textContent=state.needsTopup?'Выбрать пакет для продления':'Выбрать пакет';
+ booking46PaymentView(state,plan,{credits,left,trial},amount);
  find('#booking46-arrival-billing').textContent=(state.started?'Первый ответ получен. ':'Оплата не началась. ')+'Сейчас '+booking46ArrivalClock(state.current)+'. Фактическое время '+state.elapsed+' мин, пробных '+Math.min(state.trial,state.elapsed)+', платных '+Math.max(0,state.elapsed-state.trial)+'. Итого '+billed+' кредитов. '+(prepaid?'Из внесённых средств зачтётся '+Math.min(prepaid,billed)+', дополнительная оплата '+Math.max(0,billed-prepaid)+' кредитов.':'')+(state.finished?' Осталось на балансе '+credits+' кредитов.':'')+' Ожидание и паузы не оплачиваются. Конец '+booking46ArrivalClock(plan.end)+' не сдвигается автоматически.';
  find('#booking46-arrival-warning').textContent=state.started&&!state.finished&&plan.end-state.current<=5?'До конца '+Math.max(0,plan.end-state.current)+' мин. При необходимости согласуйте продление.':state.clientAgreed&&!state.started?'Ожидаем первый ответ агента после его согласия, не дольше 2 минут. Это ожидание бесплатно.':'';
- const inactive=state.closed||state.finished;
+ const afterStart=state.started||state.closed||state.finished;
+ for(const id of ['booking46-r5-record','booking46-policy-copy','booking-start-status','booking-result-due','booking-result-price']){
+  const node=find('#'+id);
+  if(node)node.hidden=afterStart;
+ }
+ if(state.started&&!state.finished)find('#booking-result h3').textContent=state.paused?'Консультация на паузе':'Консультация идёт';
+ find('#booking46-before-reply').hidden=afterStart;
+ find('#booking46-before-arrival').hidden=afterStart||state.ready;
+ find('#booking46-arrival-plan').hidden=afterStart;
+ find('#booking46-arrival-chat').parentElement.hidden=afterStart;
+ find('#booking46-arrival-compensation').closest('.booking46-arrival-controls').hidden=afterStart;
+ find('#booking46-arrival-balance').closest('.booking46-arrival-controls').hidden=afterStart;
+ find('#booking46-arrival-title').textContent='Встреча 15:00–'+booking46ArrivalClock(plan.end);
+ const inactive=state.closed||state.finished, paying=['choose','checkout'].includes(state.payStage);
+ find('#booking46-arrival-chat').disabled=inactive||state.started;
+ find('#booking46-arrival-compensation').disabled=inactive||state.started;
+ find('#booking46-arrival-schedule').disabled=inactive||state.started;
  find('#booking46-arrival-ready').disabled=inactive||state.ready;
  find('#booking46-arrival-clock').disabled=inactive||state.ready;
- find('#booking46-arrival-agree').disabled=inactive||!state.ready||state.clientAgreed||state.started||state.otherChat||!playable||(plan.compensationBlocked&&!state.remainder)||state.serviceDelayed;
- find('#booking46-arrival-agent-agree').disabled=inactive||!state.clientAgreed||state.agentAgreed;
- find('#booking46-arrival-first-reply').disabled=inactive||!state.clientAgreed||!state.agentAgreed||state.started||state.otherChat||!playable||state.serviceDelayed;
+ find('#booking46-arrival-agree').disabled=inactive||paying||!state.ready||state.clientAgreed||state.started||state.otherChat||!playable||(plan.compensationBlocked&&!state.remainder)||state.serviceDelayed;
+ find('#booking46-arrival-agent-agree').disabled=inactive||paying||!state.clientAgreed||state.agentAgreed;
+ find('#booking46-arrival-first-reply').disabled=inactive||paying||!state.clientAgreed||!state.agentAgreed||state.started||state.otherChat||!playable||state.serviceDelayed;
  find('#booking46-arrival-minute').disabled=inactive;
- find('#booking46-arrival-pause').disabled=inactive||!state.started||!playable;
+ find('#booking46-arrival-pause').hidden=inactive||!state.started;
+ find('#booking46-arrival-finish').hidden=inactive||!state.started;
+ find('#booking46-arrival-refuse').hidden=afterStart;
+ find('#booking46-arrival-no-start').hidden=afterStart;
+ find('#booking46-arrival-extension').closest('.booking46-arrival-controls').hidden=inactive||state.paused||!state.started;
+ find('#booking46-arrival-pause').disabled=inactive||paying||!state.started||!playable;
  find('#booking46-arrival-pause').textContent=state.paused?'Продолжить':'Пауза';
  find('#booking46-arrival-finish').disabled=inactive||!state.started;
- find('#booking46-arrival-extend').disabled=inactive||!state.started||state.paused;
+ find('#booking46-arrival-extend').disabled=inactive||paying||!state.started||state.paused;
  find('#booking46-arrival-no-start').disabled=inactive||state.started;find('#booking46-arrival-refuse').disabled=inactive||state.started;
- topUp.hidden=inactive||!amount;
- find('#booking46-arrival-balance').disabled=state.started||state.clientAgreed;find('#booking46-arrival-other-chat').disabled=state.started;
+ topUp.hidden=inactive||!amount||!!state.payStage;
+ find('#booking46-arrival-balance').disabled=inactive||state.started||state.clientAgreed||!!state.payStage;find('#booking46-arrival-other-chat').disabled=state.started;
+ if(inactive||state.started){find('#booking46-cancel').hidden=true;find('#booking46-reschedule').hidden=true;}
+ if(!inactive&&!state.started){find('#booking46-cancel').hidden=false;find('#booking46-reschedule').hidden=false;}
 }
 function booking46ArrivalRender(){const booking=model.readForProfile(bookingProfile).entries.find(b=>b.id===currentBookingId);if(booking)updateBooking46Arrival(booking);}
 function booking46ArrivalEvent(action){
@@ -824,30 +924,46 @@ function booking46ArrivalEvent(action){
  const available=s.balance+(booking?.advancePaid?(Number(booking.advanceAmount)||0):0);const budget=booking46Budget(s,plan,available);s.message='';
  if(action==='chat'){s.chatOpened=true;s.message='Чат открыт. Отметьте «Я на месте»: вход сам по себе явкой не считается.';}
  if(action==='ready'){const at=Math.max(s.current,Number(find('#booking46-arrival-clock').value));if(s.closed||at>10){s.closed=true;s.message='Ожидание закончилось. Отметка после 15:10 не принимается.';}else{s.ready=true;s.readyAt=at;s.current=Math.max(s.current,at,plan.start);s.message='Явка отмечена в '+booking46ArrivalClock(at)+'. Вход и отметка не начинают оплату.';}}
- if(action==='topup'){
-  if(s.closed||s.finished)return;
-  const amount=Math.max(0,(budget.left-budget.trial+(s.needsTopup||0))*s.rate-budget.credits);
-  if(!amount)return;
-  s.balance+=amount;s.needsTopup=false;
-  const balance=find('#booking46-arrival-balance');
-  if(balance.options&&!Array.from(balance.options).some(o=>o.value===String(s.balance)))balance.add(new Option(s.balance+' кредитов',String(s.balance)));
-  balance.value=String(s.balance);
-  s.message='Зачислено '+amount+' кредитов. '+(s.started?(s.paused?'Для возобновления нажмите «Продолжить».':'Разговор продолжается в этом чате.')+' Встреча до '+booking46ArrivalClock(plan.end)+'.':'Вы вернулись к той же записи. Срок ожидания не изменился.');
- }
+ if(['topup','back','checkout','paid','cancel','pending'].includes(action))booking46Payment(s,plan,budget,action);
  if(action==='agree'){if(s.clientAgreed||s.closed||s.started)return;else if(plan.compensationBlocked&&!s.remainder){s.message='Выберите компенсацию по согласию или оставшееся время, перенос либо возврат.';}else if(s.serviceDelayed){s.message='Сначала выберите, как продолжить после задержки сервиса.';}else if(!s.ready)s.message='Сначала отметьте, что вы на месте.';else if(s.otherChat)s.message='Сначала завершите другую платную консультацию.';else if(!budget.playable)s.message='Недостаточно средств. Пополните баланс и вернитесь к этой записи.';else{s.clientAgreed=true;s.current=Math.max(s.current,plan.start);s.agreedAt=s.current;s.message='Ваше согласие получено. Ждём согласие и первый ответ агента; оплата пока не началась.';}}
  if(action==='agent-agree'&&s.clientAgreed){s.agentAgreed=true;s.message='Агент согласен. Оплата начнётся с его первого ответа.';}
  if(action==='first-reply'){if(s.started||s.finished)return;if(!s.ready||!s.clientAgreed||!s.agentAgreed||s.otherChat||!budget.playable||s.closed||s.serviceDelayed)s.message='Начало недоступно: нужны явка, согласия обеих сторон, средства и отсутствие второй платной консультации.';else{s.started=true;s.current=Math.max(s.current,plan.start);s.message='Получен первый ответ агента. Начался отсчёт консультации.';}}
- if(action==='minute'&&!s.closed&&!s.finished){if(s.paused)s.needsTopup=false;if(s.started&&!s.paused&&budget.playable)s.elapsed++;s.current=Math.min(plan.end,s.current+1);if(!s.started&&s.clientAgreed&&s.current-s.agreedAt>=2){s.serviceDelayed=true;s.message='Первый ответ не получен за 2 минуты. Ожидание бесплатно; выберите остаток времени, перенос или возврат без санкций.';}if(s.ready&&!s.clientAgreed&&!s.started&&s.current>=10){s.closed=true;s.outcome='not-started';s.message='Не начата: к 15:10 вы не подтвердили начало. Аванс возвращён или резерв снят; календарь и платное место освобождены. Неявки, удержания и пропуска оплаты нет.';}if(s.started&&s.current<plan.end&&!booking46Budget(s,plan,available).playable){s.paused=true;s.needsTopup=false;s.message='Средства закончились. Списания остановлены. Пополните баланс, чтобы продолжить в этом чате.';}if(s.current>=plan.end){s.finished=s.started;s.closed=!s.started;s.message=s.started?'Время встречи закончилось. Оплачивается только фактическое время.':'Время встречи истекло без запуска. Платное время не начислялось.';}}
- if(action==='pause'&&s.started&&!s.finished){if(!budget.playable)return;s.paused=!s.paused;s.message=s.paused?'Пауза. Оплата остановлена; назначенный конец не переносится.':'Консультация продолжается в оставшееся время.';}
+ if(action==='minute'&&!s.closed&&!s.finished){
+  if(s.started&&!s.paused&&budget.playable)s.elapsed++;
+  s.current=Math.min(plan.end,s.current+1);
+  if(s.started&&s.current<plan.end&&!booking46Budget(s,plan,available).playable&&s.pauseEnd==null){
+   booking46PauseForPayment(s,plan.end);s.needsTopup=false;
+   s.message='Средства закончились. Списания остановлены.';
+  }
+  if(!s.started&&s.clientAgreed&&s.current-s.agreedAt>=2){s.serviceDelayed=true;s.message='Первый ответ не получен за 2 минуты. Ожидание бесплатно. Выберите остаток времени, перенос или возврат без санкций.';}
+  if(s.ready&&!s.clientAgreed&&!s.started&&s.current>=10&&!['pending','checkout'].includes(s.payStage)){
+   s.closed=true;s.outcome='not-started';s.message='Не начата. Аванс возвращён или резерв снят. Время и место освобождены без неявки и удержания.';
+  }
+  if(s.pauseEnd!=null&&s.current*60>=s.pauseEnd){
+   s.finished=true;s.message=(s.pauseEnd===plan.end*60?'Время встречи закончилось.':'Пауза закончилась в '+booking46Deadline(s.pauseEnd)+'.')+' Место освобождено. Пауза не оплачивается.';
+  }else if(s.current>=plan.end){
+   s.finished=s.started;s.closed=!s.started;s.message=s.started?'Время встречи закончилось. Оплачивается только фактическое время.':'Время встречи истекло без запуска. Платное время не начислялось.';
+  }
+ }
+ if(action==='pause'&&s.started&&!s.finished){
+  if(!budget.playable||['choose','checkout'].includes(s.payStage))return;
+  if(s.paused){s.paused=false;s.pauseEnd=null;s.message='Разговор продолжается в том же чате.';}
+  else{booking46PauseForPayment(s,plan.end);s.message='Пауза. Назначенный конец не переносится.';}
+ }
  if(action==='finish'&&s.started&&!s.finished){s.finished=true;s.message='Консультация завершена. Учтено только использованное время.';}
  if(action==='extend'){if(!s.started||s.closed||s.finished||s.paused)return;const minutes=Number(find('#booking46-arrival-extension').value),consent=find('#booking46-arrival-extension-consent').checked,candidate=plan.end+minutes,cost=budget.billed+(budget.left-budget.trial+minutes)*s.rate;s.needsTopup=false;if(!consent)s.message='Нужно согласие обеих сторон на продление.';else if(candidate>plan.limit)s.message='Продление пересекает перерыв или следующую бронь с буфером 5 минут.';else if(cost>available){s.needsTopup=minutes;s.message='Для продления недостаточно средств. Текущая встреча сохраняет прежний конец.';}else{s.needsTopup=false;s.extension+=minutes;s.message='Продление на '+minutes+' минут согласовано. Новый конец '+booking46ArrivalClock(candidate)+'.';}}
  if(action==='no-start'){if(s.started||s.closed)return;s.closed=true;s.outcome='not-started';s.message=s.ready?'Не начата. Аванс возвращён или резерв снят, время и платное место освобождены. Неявки и пропуска оплаты нет. Удержания нет: явного отказа не было.':'Вы не отметили явку. Возможность неявки определяется по данным встречи; эта кнопка сама не назначает удержание.';}
  if(action==='refuse'){if(s.started||s.closed)return;s.outcome='not-started';const serviceDelay=plan.agent>plan.client||s.serviceDelayed,paid=booking?.advancePaid?(Number(booking.advanceAmount)||0):0,held=serviceDelay?0:Math.min(paid,30);s.closed=true;s.message='Вы явно отказались от встречи. '+(serviceDelay?'При задержке сервиса санкций нет.':'Удержание по поздней отмене '+held+' кредитов.')+' Оплата консультации не начиналась.';}
+ if(s.finished||s.closed){if(s.payStage==='choose')s.payStage='';if(s.payStage==='checkout')s.payStage='pending';}
  booking46ArrivalRender();
 }
+for(const [id,action] of [['back','back'],['checkout','checkout'],['paid','paid'],['wait','pending'],['cancel','cancel'],['confirm','paid'],['reject','reject']]){
+ booking46Pay(id).addEventListener('click',()=>booking46ArrivalEvent(action));
+}
+booking46Pay('packages').addEventListener('change',event=>{booking46ArrivalState.pack=Number(event.target.value);booking46ArrivalRender();});
 for(const action of ['chat','ready','topup','agree','agent-agree','first-reply','minute','pause','finish','extend','no-start','refuse'])find('#booking46-arrival-'+action).addEventListener('click',()=>booking46ArrivalEvent(action));
-find('#booking46-arrival-reset').addEventListener('click',()=>{booking46ArrivalState=booking46ArrivalNew();find('#booking46-arrival-case').value='ontime';find('#booking46-arrival-clock').value='0';find('#booking46-arrival-compensation').checked=false;find('#booking46-arrival-schedule').value='free';find('#booking46-arrival-balance').value='300';find('#booking46-arrival-other-chat').checked=false;booking46ArrivalRender();});
-find('#booking46-arrival-case').addEventListener('change',event=>{booking46ArrivalState=booking46ArrivalNew();booking46ArrivalState.kind=event.target.value;find('#booking46-arrival-clock').value=['client','both'].includes(event.target.value)?'5':'0';find('#booking46-arrival-compensation').checked=false;booking46ArrivalRender();});
+find('#booking46-arrival-reset').addEventListener('click',()=>{booking46ArrivalState=booking46ArrivalNew();Object.assign(booking46ArrivalState,{ready:false,readyAt:null,started:false,clientAgreed:false,agentAgreed:false,elapsed:0,current:0,pauseEnd:null,paused:false,message:'',balance:booking46ArrivalState.trial?300:70});find('#booking46-arrival-case').value='ontime';find('#booking46-arrival-clock').value='0';find('#booking46-arrival-compensation').checked=false;find('#booking46-arrival-schedule').value='free';find('#booking46-arrival-balance').value='300';find('#booking46-arrival-other-chat').checked=false;booking46ArrivalRender();});
+find('#booking46-arrival-case').addEventListener('change',event=>{find('#booking46-arrival-reset').click();booking46ArrivalState.kind=event.target.value;find('#booking46-arrival-clock').value=['client','both'].includes(event.target.value)?'5':'0';find('#booking46-arrival-compensation').checked=false;booking46ArrivalRender();});
 for(const [id,key,kind] of [['compensation','compensation','check'],['schedule','schedule','value'],['balance','balance','number'],['other-chat','otherChat','check']])find('#booking46-arrival-'+id).addEventListener('change',event=>{const state=booking46ArrivalState||(booking46ArrivalState=booking46ArrivalNew());if(state.started||(state.clientAgreed&&key==="balance")){state.message='После начала условия конца меняются только через согласованное продление.';event.target.value=state[key];event.target.checked=Boolean(state[key]);}else state[key]=kind==='check'?event.target.checked:kind==='number'?Number(event.target.value):event.target.value;booking46ArrivalRender();});
 root.querySelectorAll('[data-arrival-choice]').forEach(button=>button.addEventListener('click',()=>{const state=booking46ArrivalState,choice=button.dataset.arrivalChoice;if(choice==='remainder'){state.remainder=true;state.serviceDelayed=false;state.clientAgreed=false;state.agentAgreed=false;state.message='Выбрано оставшееся время до 15:30. Согласуйте начало; ожидание не оплачивается.';}else{state.closed=true;state.message=choice==='move'?'Запрос переноса сохранён. Новое время требует согласия; прежние условия не меняются.':'Встреча закрыта с возвратом неиспользованных средств без санкций за задержку сервиса.';}booking46ArrivalRender();}));
 

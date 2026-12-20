@@ -10,13 +10,13 @@
 <link rel="stylesheet" href="assets/css/font-awesome.min.css">
 <link rel="stylesheet" href="expert-card.css">
 <link rel="stylesheet" href="expert-card-demo.css">
-<link rel="stylesheet" href="reference.css?v=booking46r7">
+<link rel="stylesheet" href="reference.css?v=booking46r9">
 <script src="filter-model.js" defer></script>
 <script src="filter-fixtures.js?v=booking46r7" defer></script>
 <script src="expert-card-demo.js" defer></script>
 <script src="../admin/booking-model.js?v=booking46r7" defer></script>
 <script src="action-labels.js?v=2" defer></script>
-<script src="reference.js?v=booking46r7" defer></script>
+<script src="reference.js?v=booking46r9" defer></script>
 <script src="expert-card.js" defer></script>
 </head>
 <body class="ltr body-directory-index light">
@@ -152,14 +152,27 @@
 <section id="booking46-arrival" class="booking46-review" aria-labelledby="booking46-arrival-title" hidden>
 <h4 id="booking46-arrival-title">Встреча 15:00–15:30</h4>
 <div class="booking46-arrival-controls"><label>Ситуация<select id="booking46-arrival-case" class="form-control"><option value="ontime">Оба вовремя</option><option value="client">Клиент в 15:05</option><option value="agent">Агент в 15:07</option><option value="both">Клиент в 15:05, агент в 15:10</option></select></label><label>Время отметки<select id="booking46-arrival-clock" class="form-control"><option value="0">15:00</option><option value="5">15:05</option><option value="10">15:10 — граница ожидания</option><option value="11">15:11 — ожидание закончено</option></select></label></div>
-<p>Вход в чат не отмечает явку и не начинает оплату. Нажмите «Я на месте» не позднее 15:10, пока запись не закрыта.</p>
+<p id="booking46-before-arrival">Вход в чат не отмечает явку и не начинает оплату. Нажмите «Я на месте» не позднее 15:10, пока запись не закрыта.</p>
 <div class="dialog-actions"><button type="button" class="btn btn-secondary" id="booking46-arrival-chat">Открыть чат встречи</button><button type="button" class="btn btn-primary" id="booking46-arrival-ready">Я на месте</button></div>
 <p id="booking46-arrival-status" role="status"></p><p id="booking46-arrival-plan"></p>
 <div class="booking46-arrival-controls"><label><input type="checkbox" id="booking46-arrival-compensation"> Согласен перенести конец для компенсации задержки агента</label><label>Дальнейший график<select id="booking46-arrival-schedule" class="form-control"><option value="free">Свободен</option><option value="break">Перерыв с 15:40</option><option value="booking">Следующая бронь 15:45, буфер 5 минут</option><option value="busy">Продолжить после 15:30 нельзя</option></select></label></div>
 <div id="booking46-arrival-alternatives" hidden><p>Продолжить на полную длительность сейчас нельзя. Выберите оставшееся время, перенос или возврат без санкций за задержку сервиса.</p><div class="dialog-actions"><button type="button" class="btn btn-secondary" data-arrival-choice="remainder">Оставшееся время</button><button type="button" class="btn btn-secondary" data-arrival-choice="move">Перенос</button><button type="button" class="btn btn-secondary" data-arrival-choice="refund">Возврат</button></div></div>
 <div class="booking46-arrival-controls"><label>Доступный баланс<select id="booking46-arrival-balance" class="form-control"><option value="70">70 кредитов</option><option value="300">300 кредитов</option><option value="0">0 кредитов</option></select></label><label><input type="checkbox" id="booking46-arrival-other-chat"> Уже идёт другая платная консультация</label></div>
 <p id="booking46-arrival-funds" role="status"></p><div class="dialog-actions"><button type="button" class="btn btn-secondary" id="booking46-arrival-topup">Пополнить баланс</button><button type="button" class="btn btn-primary" id="booking46-arrival-agree">Согласиться начать</button><button type="button" class="btn btn-secondary" id="booking46-arrival-agent-agree">Согласие агента получено</button><button type="button" class="btn btn-primary" id="booking46-arrival-first-reply">Первый ответ агента</button></div>
-<p>Отсчёт начнётся с первого ответа агента после согласия обеих сторон. Аванс или резерв учитывается один раз.</p>
+<p id="booking46-before-reply">Отсчёт начнётся с первого ответа агента после согласия обеих сторон. Аванс или резерв учитывается один раз.</p>
+<p id="booking46-pay-timer" role="status" hidden></p>
+<section id="booking46-pay-box" aria-labelledby="booking46-pay-title" hidden>
+<strong id="booking46-pay-title"></strong>
+<div id="booking46-pay-choose" hidden>
+<label for="booking46-pay-packages">Пакет кредитов</label><select id="booking46-pay-packages" class="form-control"><option value="100">100</option><option value="250">250</option><option value="500">500</option></select>
+<p id="booking46-pay-info" aria-live="polite"></p>
+<div class="dialog-actions"><button type="button" class="btn btn-primary" id="booking46-pay-checkout">Перейти к оплате</button><button type="button" class="btn btn-secondary" id="booking46-pay-back">Назад в чат</button></div>
+</div>
+<div id="booking46-pay-charge" hidden><p>Результат оплаты в этом примере</p>
+<div class="dialog-actions"><button type="button" class="btn btn-primary" id="booking46-pay-paid">Оплата прошла</button><button type="button" class="btn btn-secondary" id="booking46-pay-wait">Платёж проверяется</button><button type="button" class="btn btn-secondary" id="booking46-pay-cancel">Отменить оплату</button></div></div>
+<div id="booking46-pay-pending" hidden><p id="booking46-pay-pending-info"></p>
+<div class="dialog-actions"><button type="button" class="btn btn-primary" id="booking46-pay-confirm">Подтвердить зачисление</button><button type="button" class="btn btn-secondary" id="booking46-pay-reject">Платёж отклонён</button></div></div>
+</section>
 <p id="booking46-arrival-billing" role="status"></p><p id="booking46-arrival-warning" role="status"></p>
 <div class="dialog-actions"><button type="button" class="btn btn-secondary" id="booking46-arrival-minute">Прошла 1 минута</button><button type="button" class="btn btn-secondary" id="booking46-arrival-pause">Пауза</button><button type="button" class="btn btn-secondary" id="booking46-arrival-finish">Завершить сейчас</button></div>
 <div class="booking46-arrival-controls"><label>Продлить на<select id="booking46-arrival-extension" class="form-control"><option value="5">5 минут</option><option value="10">10 минут</option><option value="15">15 минут</option><option value="30">30 минут</option></select></label><label><input type="checkbox" id="booking46-arrival-extension-consent"> Обе стороны согласны на продление</label><button type="button" class="btn btn-secondary" id="booking46-arrival-extend">Согласовать продление</button></div>
