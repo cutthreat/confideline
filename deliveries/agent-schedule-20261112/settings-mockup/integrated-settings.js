@@ -138,6 +138,12 @@
   if (cancel) cancel.addEventListener('click',() => { apply(saved); updateDirty(); });
   form.addEventListener('submit',event => {
     event.preventDefault();
+    if(form.elements.offerExtension?.checked && ![5,10,15,30].some(n=>form.elements['extension'+n].checked)){
+      const option=form.elements.extension5;
+      option.closest('details').open=true;
+      option.setCustomValidity('Выберите хотя бы один интервал продления.');
+      option.reportValidity();option.setCustomValidity('');return;
+    }
     for (const el of form.querySelectorAll('input[name^="caption-"]')) {
       if (el.closest('[hidden]') || labels.isValid(el.value)) continue;
       el.setCustomValidity(`Введите подпись до ${labels.limit} символов в одну строку.`);

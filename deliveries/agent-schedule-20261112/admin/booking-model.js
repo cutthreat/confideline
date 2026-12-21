@@ -5,7 +5,8 @@
  const transferScenario = ['transfer-free','transfer-conflict','transfer-multiple'].includes(scenario);
  const bookingProtectionScenario=['late-move','unpaid-block','agent-delay','arrival'].includes(scenario);
  const noShowScenario=['no-show','no-show-unclear','no-show-fallback','repeat-no-show'].includes(scenario);
- const key = scenario==='agent-absent'?'confideline-booking46-r6-agent-absent':(bookingProtectionScenario||scenario==='repeat-no-show')?'confideline-booking46-r5-'+scenario+(scenario==='arrival'?'-sample-'+Math.floor((Date.now()+10800000)/86400000):''):(noShowScenario?'confideline-booking46-r4-'+scenario:'confideline-shared-agent-schedule-20261112-v3' + (transferScenario ? '-' + scenario + '-v1' : ['active-session','client-conflict','two-bookings','schedule-exception','no-show','repeat-no-show'].includes(scenario) ? '-' + scenario + '-20261113b' : ''));
+ const coverExample=scenario==='agent-delay'?new URLSearchParams(location.search).get('cover'):'';
+ const key = coverExample?'booking46-cover-'+coverExample:scenario==='agent-absent'?'confideline-booking46-r6-agent-absent':(bookingProtectionScenario||scenario==='repeat-no-show')?'confideline-booking46-r5-'+scenario+(scenario==='arrival'?'-sample-'+Math.floor((Date.now()+10800000)/86400000):''):(noShowScenario?'confideline-booking46-r4-'+scenario:'confideline-shared-agent-schedule-20261112-v3' + (transferScenario ? '-' + scenario + '-v1' : ['active-session','client-conflict','two-bookings','schedule-exception','no-show','repeat-no-show'].includes(scenario) ? '-' + scenario + '-20261113b' : ''));
  const partnerSample = scenario.startsWith('partner195');
  const noProfiles = scenario.startsWith('partner-moderator');
  const otherView = new URLSearchParams(location.search).get('demoAgent') === 'kristy';
@@ -28,7 +29,7 @@
   const localOverride=raw.agentOverride&&raw.agentOverride!=='inherit'&&String(raw.overrideAgent||'').trim().toLowerCase()===partnerName.toLowerCase();
   const approval=params.get('confirmation')||(localOverride?raw.agentOverride:raw.confirmationMode);
   const funding=params.get('prepayment')||raw.paymentMode||'advance';
-  return {clientMoveLimit:number('clientMoveLimit',2,0),unpaidLimit:number('unpaidLimit',3,1),unpaidBlockHours:number('unpaidBlockHours',24,1),delayEscalationMinutes:number('delayEscalationMinutes',5,0),firstReplySeconds:number('firstReplySeconds',120,0),advancePercent:number('advancePercent',20,0,100),advanceUnit:raw.advanceUnit||'percent',minimumLeadMinutes:number('minimumLeadMinutes',30,0),paidCapacity:number('paidCapacity',1,0,5),reserveMinutes:number('reserveMinutes',10,0),slotMinutes:number('slotMinutes',30),stepMinutes:number('stepMinutes',15),horizonDays:number('horizonDays',14),
+  return {extensions:raw.offerExtension===false?[]:[5,10,15,30].filter(n=>raw['extension'+n]!==false),replacementMode:raw.replacementMode==='manual'?'manual':'auto',clientMoveLimit:number('clientMoveLimit',2,0),unpaidLimit:number('unpaidLimit',3,1),unpaidBlockHours:number('unpaidBlockHours',24,1),delayEscalationMinutes:number('delayEscalationMinutes',5,0),firstReplySeconds:number('firstReplySeconds',120,0),advancePercent:number('advancePercent',20,0,100),advanceUnit:raw.advanceUnit||'percent',minimumLeadMinutes:number('minimumLeadMinutes',30,0),paidCapacity:number('paidCapacity',1,0,5),reserveMinutes:number('reserveMinutes',10,0),slotMinutes:number('slotMinutes',30),stepMinutes:number('stepMinutes',15),horizonDays:number('horizonDays',14),
    responseHours:0.5,beforeHours:0,waitingDays:number('waitingDays',7),
    advanceMinutes:number('advanceMinutes',3),paymentDeadlineMinutes:number('paymentDeadlineMinutes',30),
    fullRefundHours:number('fullRefundHours',12,0),lateCancelPercent:number('lateCancelPercent',50,0,100),
@@ -65,12 +66,12 @@
  const visibleStatus = booking => booking.startOutcome?.status==='closed'?'not-started':active(booking) && booking.proposal ? (booking.proposal.acceptedAt ? (booking.proposal.needsAdminApproval && !booking.proposal.adminApprovedAt ? 'admin-confirmation' : 'accepted-conflict') : 'proposal') : booking.state;
  const holdDescription = booking => ['pending','processing'].includes(booking.state) ? booking.deadline : '';
  const proposalDeadline = booking => booking.proposal?.holdsSlot
-  ? (booking.proposal.acceptedAt ? (booking.proposal.needsAdminApproval && !booking.proposal.adminApprovedAt ? 'Подтверждение администратора до ' : 'Разрешить конфликт до ') : 'Ответ клиента до ') + displayDeadline.format(booking.proposal.expiresAt)
+  ? (booking.proposal.acceptedAt ? (booking.proposal.needsAdminApproval && !booking.proposal.adminApprovedAt ? 'Подтверждение администратора до ' : 'Разрешить конфликт до ') : booking.proposal.awaitAgent?'Ответ агента до ':'Ответ клиента до ') + displayDeadline.format(booking.proposal.expiresAt)
   : '';
  const proposalDescription = booking => booking.proposal?.holdsSlot
   ? (booking.proposal.acceptedAt
      ? (booking.proposal.needsAdminApproval && !booking.proposal.adminApprovedAt ? 'Клиент согласовал перенос; ожидается подтверждение администратора до ' : 'Клиент согласовал перенос. Новое время применится, если конфликт устранить до ')
-     : (atTime(booking.date,booking.time) > Date.now() ? 'Оба времени удерживаются до ответа клиента или до ' : 'Новое время удерживается до ответа клиента или до ')) + displayDeadline.format(booking.proposal.expiresAt) + '.'
+     : booking.proposal.awaitAgent?'Ожидается ответ агента до ':(atTime(booking.date,booking.time) > Date.now() ? 'Оба времени удерживаются до ответа клиента или до ' : 'Новое время удерживается до ответа клиента или до ')) + displayDeadline.format(booking.proposal.expiresAt) + '.'
   : 'Ожидается ответ клиента.';
  const needsOutcomeCheck = booking => booking.state === 'confirmed' && atTime(booking.date,booking.time) <= Date.now();
  labels['not-started']='Не начата';
@@ -238,7 +239,14 @@
    const record={id:4651,client:'Анна С.',clientId:'preview-client',profile:'alisa',date:today(),time:scenario==='agent-delay'?stamp.slice(11,16):'15:00',durationMinutes:30,state:'confirmed',previewClient:true,confirmationMode:'auto',prepaymentMode:scenario==='arrival'?'no':'full',paymentMode:'after-confirmation',acceptedPrice:10,advanceAmount:scenario==='arrival'?0:300,advancePaid:scenario!=='arrival',paidAt:Date.now()-7200000,agentAcceptedAt:Date.now()-7200000,clientReadyAt:null,policySnapshot,deadline:'Встреча подтверждена',history:['Встреча 30 минут по 10 кредитов в минуту.']};
    if(scenario==='arrival')record.date=addDays(today(),1);
    if(scenario==='late-move'){record.date=nextWork(addDays(today(),3));record.time='14:00';record.clientMoveCount=2;record.lateCancelLiability=30;record.history.push('Два переноса клиента успешно выполнены. Поздний перенос сохранил обязательство 30 кредитов при будущей отмене; за перенос ничего не списано.');}
-   if(scenario==='agent-delay'){record.date=stamp.slice(0,10);record.agentAvailable=false;record.clientReadyAt=atTime(record.date,record.time)-60000;record.delayed=true;record.staffIssue=true;record.serviceFault=true;record.agentAbsentReason='Агент не подключился';otherAgent.agent.exceptions.push({date:record.date,kind:'hours',from:'00:00',to:'24:00'});}
+   if(scenario==='agent-delay'){
+    if(coverExample)record.policySnapshot.replacementMode=coverExample==='manual'?'manual':'auto';
+    const base={online:true,allowed:true,qualified:true,connected:true,free:true,native:true,load:0,capacity:1,samples:25};
+    record.coverTeam=coverExample==='empty'?[]:[
+     {...base,id:'Kristy',known:true,onTime:96,reply:24,idle:20,openSeconds:coverExample==='retry'?60:4},
+     {...base,id:'Sofia',onTime:92,reply:29,idle:12},
+     {...base,id:'Elena',onTime:100,reply:13,idle:18,busy:true}];
+    record.date=stamp.slice(0,10);record.agentAvailable=false;record.clientReadyAt=atTime(record.date,record.time)-60000;record.delayed=true;record.staffIssue=true;record.serviceFault=true;record.agentAbsentReason='Агент не подключился';otherAgent.agent.exceptions.push({date:record.date,kind:'hours',from:'00:00',to:'24:00'});}
    if(scenario==='unpaid-block'){
     for(let index=0;index<3;index++){const at=Date.now()-(3-index)*3600000;entries.push({...clone(record),id:4660+index,profile:index===1?'talia':'alisa',state:'expired',advancePaid:false,paidAt:null,holdUntil:at,unpaidExpiration:{at,responsible:'client'},history:['Подтверждённый клиенту срок оплаты истёк без платежа; сбоя не было.']});}
    }else entries.push(record);
@@ -323,6 +331,15 @@
    used.add(booking.id);
   }
   for(const owner of [root,root.otherAgent])for(const booking of owner.entries){if(reconcileNoShow(owner,booking,at))changed=true;if(expire(booking,at))changed=true;}
+  for(const b of records){
+   if(b.state!=='confirmed'||b.serviceStartedAt||b.trialStartedAt||b.serviceProvided||b.serviceCompletedAt||b.paidServiceCredits>0||b.noShowReview||!b.startConfirmedAt||!b.firstReplyDeadlineAt||at<b.firstReplyDeadlineAt)continue;
+   if(b.substituteAgent){(b.skippedCover??=[]).push(b.substituteAgent);clearCover(b);}
+   b.startConfirmedAt=null;b.firstReplyDeadlineAt=null;b.sessionSeatActive=false;b.startRequest=null;
+   b.staffIssue=true;b.agentAvailable=false;b.serviceFault=true;b.delayed=true;
+   b.history.push('Первого ответа нет. Запуск остановлен без списаний. Явка сохранена, требуется замена.');changed=true;
+  }
+  const queue=records.filter(b=>b.staffIssue||b.substituteAgent).sort((x,y)=>atTime(x.date,x.time)-atTime(y.date,y.time)||Number(!!y.clientReadyAt)-Number(!!x.clientReadyAt)||Number(!!y.advancePaid)-Number(!!x.advancePaid)||(x.agentAcceptedAt||0)-(y.agentAcceptedAt||0)||x.id-y.id);
+  for(const b of queue)if(routeCover(b,root,root.otherAgent.entries.includes(b),at))changed=true;
   if (changed) { settleAcceptedProposals(state,at); writeRoot(root); }
   return state;
  }
@@ -470,7 +487,7 @@
    if (!profile) return {error:'Анкета больше не назначена. Проверьте запись и назначение.'};
    // A previously submitted request remains actionable after a schedule change.
    // Its held time must still be free of another appointment.
-   if(!booking.substituteAgent&&confirmedAbsence(state.agent,booking.date,minutes(booking.time),bookingLength(booking)))return {error:'Подтверждён невыход агента на эту смену. Запись сохранена для решения администратора.'};
+   if(!booking.substituteAgent&&confirmedAbsence(state.agent,booking.date,minutes(booking.time),bookingLength(booking)))return {error:'Подтверждён невыход агента на эту смену. Запись сохранена для подбора замены.'};
    if (occupied(state.entries,booking.date,minutes(booking.time),id,bookingLength(booking)).length) return {error:'Интервал больше недоступен.'};
   }
   if (action === 'reschedule' && !alternatives(state,booking,date).includes(proposedTime)) return {error:'Это время больше недоступно. Выберите другое.'};
@@ -528,6 +545,8 @@
   if(booking.proposal?.serviceFault||serviceFaultFor(booking)){booking.lateCancelLiability=0;booking.serviceFaultWaiver=true;}
   booking.clientSuggestion=null;
   if(booking.agentAbsenceId){booking.agentAbsenceResolvedAt=at;booking.staffIssue=false;booking.agentAvailable=true;if(booking.state==='processing')booking.holdUntil=at+readPolicy().paymentDeadlineMinutes*60000;}
+  if(booking.substituteAgent)clearCover(booking);
+  Object.assign(booking,{delayed:false,agentAvailable:true,staffIssue:false,clientReadyAt:null,serviceFault:false,clientChoice:null,skippedCover:[],startRequest:null,firstReplyDeadlineAt:null,agentDelayNoticeAt:null,agentDelayRepeatedAt:null});
   booking.date=booking.proposal.date;
   booking.time=booking.proposal.time;
   if(booking.transferConflict)booking.transferConflict.resolvedAt=at;
@@ -549,7 +568,7 @@
    applyAcceptedReschedule(booking,at,state.paymentMode);
   }
  }
- function answerReschedule(id,accepted,proposalId,profileId) {
+ function answerReschedule(id,accepted,proposalId,profileId,fromAgent=false) {
   const state=profileId?readForProfile(profileId):read();
   const save=()=>profileId?writeForProfile(state,profileId):write(state);
   const booking=state.entries.find(item=>item.id===id&&(!profileId||item.profile===profileId));
@@ -558,10 +577,12 @@
   if(expire(booking,at)){save();return {error:'Срок предложения переноса истёк.'};}
   if (!proposalId || booking.proposal.id!==proposalId) return {error:'Предложение изменилось. Откройте актуальное время и подтвердите его отдельно.'};
   const proposal=booking.proposal;
+  if(!!proposal.awaitAgent!==fromAgent||fromAgent&&adminRole()==='leader'&&!canAdminEdit())return {error:'Проверьте, кто должен подтвердить время.'};
+  if(startedService(booking))return {error:'Запуск уже подтверждён. Перенос недоступен.'};
   if(proposal.acceptedAt)return accepted ? {state,deferred:true} : {error:'Клиент уже согласовал перенос.'};
   if (accepted) {
-   const guard=clientBookingProtection(booking.clientId||'preview-client');if(guard.blocked)return {error:'До окончания ограничения нельзя принимать новое предложение времени.',protection:guard};
-   if(proposal.initiator==='client'&&!proposal.serviceFault&&clientMovePolicy(booking).remaining<=0)return {error:'Два переноса по инициативе клиента уже использованы.'};
+   const guard=clientBookingProtection(booking.clientId||'preview-client');if(guard.blocked&&!proposal.serviceFault)return {error:'До окончания ограничения нельзя принимать новое предложение времени.',protection:guard};
+   if(proposal.initiator==='client'&&!proposal.serviceFault&&clientMovePolicy(booking).remaining<=0)return {error:'Лимит переносов по просьбе клиента исчерпан.'};
    const profile=state.profiles.find(item=>item.id===booking.profile);
    const start=minutes(proposal.time);
    if(confirmedAbsence(state.agent,proposal.date,start,bookingLength(booking)))return {error:'Предложенный интервал закрыт: подтверждён невыход агента на смену. Исходная запись сохранена.'};
@@ -572,6 +593,7 @@
     booking.history.push('Клиент согласовал перенос. Новое время пока занято другой записью агента.');
     save();return {state,deferred:true};
    }
+   if(proposal.awaitAgent&&(availability(state.agent,null,proposal.date,start,bookingLength(booking))||substitutionConflict(state,proposal.date,start,booking.id,bookingLength(booking))))return {error:'Время больше недоступно. Прежняя запись сохранена.'};
    if(occupiedByAnother)
     return {error:'Предложенное время сейчас недоступно. Передайте конфликт ответственному.'};
    if(proposal.needsAdminApproval&&!proposal.adminApprovedAt){
@@ -580,7 +602,7 @@
    }
    applyAcceptedReschedule(booking,at,state.paymentMode);
   } else {
-   booking.history.push('Клиент отклонил перенос. Исходная запись сохранена.');
+   booking.history.push((fromAgent?'Агент':'Клиент')+' отклонил перенос. Исходная запись сохранена.');
    booking.proposal=null;
   }
   save();return {state};
@@ -758,11 +780,20 @@
   if(!booking)return {error:'Состояние встречи изменилось. Откройте запись ещё раз.'};
   if(action==='wait') {booking.clientChoice='wait';booking.clientSuggestion=null;booking.history.push('Клиент выбрал ожидание.');}
   else if(action==='reschedule') {
-   const fault=serviceFaultFor(booking);if(!fault&&clientMovePolicy(booking).remaining<=0)return {error:'Два переноса по инициативе клиента уже использованы.'};
+   const fault=serviceFaultFor(booking);if(!fault&&clientMovePolicy(booking).remaining<=0)return {error:'Лимит переносов по просьбе клиента исчерпан.'};
    if((booking.policySnapshot?.rescheduleMode ?? readPolicy().rescheduleMode)!=='consent') return {error:'Изменение времени доступно через поддержку.'};
    const {date,time:next}=values,profile=state.profiles.find(p=>p.id===booking.profile);
    if(!profile||!date||!next||atTime(date,next)<=Date.now()||availability(state.agent,null,date,minutes(next),bookingLength(booking))||occupied(state.entries,date,minutes(next),booking.id,bookingLength(booking)).length||substitutionConflict(state,date,minutes(next),booking.id,bookingLength(booking)))return {error:'Это время уже недоступно. Выберите другое.'};
-   booking.clientChoice='reschedule';booking.clientSuggestion={date,time:next,initiator:'client',serviceFault:fault,requestedAt:Date.now()};booking.history.push('Клиент предложил другое время: '+date+' '+next+'.');
+   const at=Date.now(),start=atTime(booking.date,booking.time),target=atTime(date,next),policy={...readPolicy(),...booking.policySnapshot};
+   if(startedService(booking)||booking.paymentUncertain||booking.proposal?.acceptedAt||!Number.isFinite(target)||target===start||target<=at+policy.reserveMinutes*60000||confirmedAbsence(state.agent,date,minutes(next),bookingLength(booking)))return {error:'Выберите другое свободное время до начала консультации.'};
+   if(!fault&&clientBookingProtection(booking.clientId||'preview-client').blocked)return {error:'На время ограничения новые переносы недоступны.'};
+   const expiresAt=Math.min(at+policy.rescheduleHours*3600000,start>at?start:Infinity,target-policy.reserveMinutes*60000);
+   if(!Number.isFinite(expiresAt)||expiresAt<=at)return {error:'Не остаётся времени на подтверждение.'};
+   const awaitAgent=booking.confirmationMode==='manual';
+   state.nextProposalId=(state.nextProposalId||0)+1;
+   booking.proposal={id:'client-'+booking.id+'-'+state.nextProposalId,initiator:'client',clientRequestedAt:at,serviceFault:fault,date,time:next,holdsSlot:true,expiresAt,awaitAgent};
+   booking.clientChoice='reschedule';booking.clientSuggestion=null;booking.history.push('Клиент выбрал время: '+date+' '+next+'.');
+   if(!awaitAgent)applyAcceptedReschedule(booking,at,state.paymentMode);
   } else if(action==='cancel') {
    booking.state='cancelled';booking.clientChoice='cancel';booking.delayed=false;booking.clientSuggestion=null;booking.proposal=null;
    if(booking.advancePaid && Number.isFinite(booking.advanceAmount)){
@@ -834,7 +865,7 @@
  function clientPayBooking(id,profileId) {
   const state=readForProfile(profileId),b=state.entries.find(b=>b.id===Number(id)&&b.profile===profileId);
   if(!b||b.state!=='processing'||b.proposal||!b.agentAcceptedAt)return {error:'Сначала дождитесь согласия агента.'};
-  if(b.agentAbsenceId&&!b.agentAbsenceResolvedAt&&b.staffIssue)return {error:'Подтверждён невыход агента. Сначала дождитесь решения администратора по встрече.'};
+  if(b.agentAbsenceId&&!b.agentAbsenceResolvedAt&&b.staffIssue)return {error:'Подтверждён невыход агента. Идёт подбор замены.'};
   if(!b.holdUntil||b.holdUntil<=Date.now())return {error:'Срок оплаты истёк.'};
   const amount=b.advanceAmount||0;
   if(Number.isFinite(state.previewBalance)&&state.previewBalance<amount)return {error:'Недостаточно средств на балансе.'};
@@ -865,11 +896,15 @@
    state.agent.absentShifts||=[];if(!state.agent.absentShifts.some(item=>item.id===shift.id&&!item.releasedAt))state.agent.absentShifts.push(shift);
    markAbsenceBookings(state,shift,at);
   }else if(!b)return {error:'Запись не найдена.'};
-  else if(action==='substitute'){
-   if(adminRole()!=='admin')return {error:'Разовую подмену подтверждает только администратор.'};
-   if(!b.staffIssue||!replacementCandidates(b).some(x=>x.id===values.agent))return {error:'Подходящий свободный агент больше недоступен.'};
-   b.substituteAgent=values.agent;b.staffIssue=false;b.agentAvailable=true;b.substituteAcceptedAt=at;b.agentAbsenceResolvedAt=at;
-   if(b.state==='pending')confirmRequest(b,at,state.paymentMode);else if(b.state==='processing')b.holdUntil=at+readPolicy().paymentDeadlineMinutes*60000;b.history.push('Администратор подтвердил разовую подмену: '+values.agent+'. Анкета, время и оплата сохранены.');
+  else if(action==='manual-cover'){
+   if(adminRole()!=='admin'||!b.staffIssue||b.coverOpenedAt||startedService(b)||b.state!=='confirmed')return {error:'Проверьте статус встречи и право назначения.'};
+   if(b.substituteAgent)clearCover(b);
+   b.manualTakeover=true;b.history.push('Администратор взял подбор на себя.');
+  }else if(action==='substitute'){
+   if(adminRole()!=='admin'||replacementMode(b)!=='manual')return {error:'Ручное назначение доступно администратору в ручном режиме.'};
+   const candidate=replacementCandidates(b).find(x=>x.id===values.agent);
+   if(!candidate)return {error:'Агент или встреча уже недоступны. Обновите список.'};
+   inviteCover(b,candidate,at,true);
   }else if(action==='wait'){if(!b.staffIssue)return {error:'Ожидание уже не требуется.'};b.history.push('Администратор оставил встречу в ожидании подмены.');}
   else if(action==='client-arrived'){
    const result=markNoShowArrival(state,b,at);if(result.error)return result;
@@ -988,7 +1023,7 @@
   for(const b of state.entries){if(!active(b))continue;
    const original=b.date===shift.date&&overlaps(minutes(b.time),minutes(b.time)+bookingLength(b),minutes(shift.from),minutes(shift.to));
    const proposed=b.proposal?.date===shift.date&&overlaps(minutes(b.proposal.time),minutes(b.proposal.time)+bookingLength(b),minutes(shift.from),minutes(shift.to));
-   if(original&&!b.substituteAgent){b.agentAbsenceId=shift.id;b.agentAbsenceOriginal??={date:b.date,time:b.time,durationMinutes:bookingLength(b)};b.agentAvailable=false;b.staffIssue=true;b.serviceFault=true;b.paymentPausedDueAbsence=true;b.history.push('Подтверждён невыход агента '+shift.date+' '+shift.from+'–'+shift.to+'. Существующая запись сохранена для администратора; клиент не виноват.');}
+   if(original&&!b.substituteAgent){b.agentAbsenceId=shift.id;b.agentAbsenceOriginal??={date:b.date,time:b.time,durationMinutes:bookingLength(b)};b.agentAvailable=false;b.staffIssue=true;b.serviceFault=true;b.paymentPausedDueAbsence=true;b.history.push('Подтверждён невыход агента '+shift.date+' '+shift.from+'–'+shift.to+'. Существующая запись сохранена. Клиент не теряет оплату.');}
    if(proposed){b.proposal.absenceBlocked=true;b.history.push('Предложенное время попало в смену с подтверждённым невыходом. Принять его нельзя; исходная запись сохранена.');}
   }
  }
@@ -1033,6 +1068,7 @@
  function reconcileAttendance(state,b,at){
   if(b.state!=='confirmed'||b.noShowReview||b.serviceStartedAt||b.serviceProvided)return {stop:false,changed:false};
   const start=atTime(b.date,b.time),policy={...readPolicy(),...b.policySnapshot};if(at<start)return {stop:false,changed:false};
+  if(b.substituteAgent&&b.coverUntil&&!b.coverOpenedAt)return {stop:true,changed:false};
   if(b.agentAvailable===false||(!b.substituteAgent&&confirmedAbsence(state.agent,b.date,minutes(b.time),bookingLength(b)))){
    let changed=false;b.serviceFault=true;b.delayed=true;b.staffIssue=true;
    if(!b.agentDelayNoticeAt){b.agentDelayNoticeAt=start;b.history.push('Агент недоступен: администратор уведомлён с начала встречи. Клиент не виноват, место сохранено.');changed=true;}
@@ -1056,14 +1092,64 @@
   return [...root.entries,...root.otherAgent.entries].some(b=>b.id!==ignoreId&&b.substituteAgent===target&&active(b)&&b.date===date&&overlaps(start,start+length+5,minutes(b.time),minutes(b.time)+bookingLength(b)+5));
  }
 
- function replacementCandidates(b){
-  const root=readRoot(),target=otherView?root:root?.otherAgent;
-  if(!b?.staffIssue||!target||target.agent.absentDates?.includes(b.date))return [];
-  if(availability(target.agent,null,b.date,minutes(b.time),bookingLength(b))||occupied(target.entries,b.date,minutes(b.time),null,bookingLength(b)).length)return [];
-  // In the sample Kristy is qualified for this service and language.
-  const substituteEntries=(otherView?root.otherAgent:root).entries.filter(x=>x.substituteAgent===(otherView?'saffettr':'Kristy'));
-  if(occupied(substituteEntries,b.date,minutes(b.time),b.id,bookingLength(b)).length)return [];
-  return [{id:otherView?'saffettr':'Kristy',name:otherView?'saffettr':'Kristy'}];
+ function replacementMode(b){return b.manualTakeover?'manual':(b.policySnapshot?.replacementMode||'manual');}
+ function startedService(b){return !!(b.serviceStartedAt||b.serviceProvided||b.trialStartedAt||b.noShowReview||b.startConfirmedAt||b.sessionSeatActive);}
+ function replacementCandidates(b,root=readRoot(),reverse=otherView){
+  if(!root||readPolicy().paidCapacity===0||!b?.staffIssue||b.state!=='confirmed'||startedService(b)||b.substituteAgent||b.paymentUncertain||b.personalOnly&&!b.replacementConsent)return [];
+  const at=minutes(b.time),len=bookingLength(b),target=reverse?root:root.otherAgent,profileAgent=reverse?'saffettr':'Kristy';
+  const held=[...root.entries,...root.otherAgent.entries];
+  // Synthetic shift and response metrics are used only by the isolated preview.
+  const team=b.coverTeam||[{id:profileAgent,online:true,allowed:true,qualified:true,native:true,connected:true,free:true,load:0,capacity:1,samples:0,idle:10}];
+  const pool=team.filter(c=>{
+   if(!c.allowed||!c.qualified||!c.online||!c.connected||!c.free||c.busy||(!c.native&&!c.translated)||c.load>=c.capacity||b.skippedCover?.includes(c.id))return false;
+   if(c.id===profileAgent&&(!target||target.agent.absentDates?.includes(b.date)||availability(target.agent,null,b.date,at,len)||occupied(target.entries,b.date,at,null,len).length||target.liveSession?.active))return false;
+   return !occupied(held.filter(x=>x.substituteAgent===c.id),b.date,at,b.id,len).length;
+  });
+  const group=c=>[c.load,!!c.known,!!c.native].join('-');
+  return pool.map(c=>({...c,name:c.id,stats:pool.filter(p=>group(p)===group(c)).every(p=>p.samples>=10&&Number.isFinite(p.onTime)&&Number.isFinite(p.reply))}))
+    .sort((x,y)=>x.load-y.load||Number(!!y.known)-Number(!!x.known)||Number(!!y.native)-Number(!!x.native)||(x.stats?(y.onTime-x.onTime||x.reply-y.reply):0)||y.idle-x.idle||x.id.localeCompare(y.id));
+ }
+ function inviteCover(b,c,at,manual){
+  b.coverInviteAt=at;b.coverUntil=at+30000;b.substituteAgent=c.id;b.coverKey=b.date+' '+b.time;b.coverBy=manual?'Администратор':'Система';b.coverOpenedAt=null;b.agentAvailable=false;
+  b.history.push(b.coverBy+': приглашение на одну встречу — '+c.id+'. На открытие 30 секунд. Условия сохранены.');
+ }
+ function clearCover(b){
+  b.coverLast=b.substituteAgent;b.substituteAgent=null;b.coverUntil=null;b.coverOpenedAt=null;b.coverInviteAt=null;b.coverKey=null;
+ }
+ function routeCover(b,root,reverse,at){
+  if(!b.staffIssue&&!b.substituteAgent)return false;
+  if(b.state==='confirmed'&&b.staffIssue&&!startedService(b)&&at>=atTime(b.date,b.time)+bookingLength(b)*60000&&!b.proposal&&!b.paymentUncertain){
+   if(b.substituteAgent)clearCover(b);
+   const owner=reverse?root.otherAgent:root;
+   b.staffIssue=false;b.state='cancelled';b.refundAmount=b.advancePaid?(b.advanceAmount||0):0;b.refundStatus='complete';
+   if(Number.isFinite(owner.previewBalance))owner.previewBalance+=b.refundAmount;
+   b.deadline='Встреча не состоялась. Вся сумма возвращена или разблокирована.';b.history.push(b.deadline);return true;
+  }
+  if(b.state!=='confirmed'||b.coverKey&&b.coverKey!==b.date+' '+b.time){
+   if(!b.substituteAgent)return false;
+   clearCover(b);b.history.push('Временный доступ закрыт.');return true;
+  }
+  if(startedService(b))return false;
+  let changed=false;
+  if(b.substituteAgent){
+   if(!b.coverUntil)return false;
+   const c=b.coverTeam?.find(x=>x.id===b.substituteAgent);
+   const eligible=replacementCandidates({...b,staffIssue:true,substituteAgent:null},root,reverse).some(p=>p.id===b.substituteAgent);
+   if(b.coverOpenedAt&&eligible)return false;
+   const open=b.coverInviteAt+(c?.openSeconds??4)*1000;
+   if(eligible&&at>=open&&open<b.coverUntil){
+    b.coverOpenedAt=open;b.substituteAcceptedAt=open;b.agentAbsenceResolvedAt=open;b.agentAvailable=true;b.staffIssue=false;
+    b.history.push(b.substituteAgent+' открыл встречу. Доступ только к этому диалогу. Ожидание бесплатно.');return true;
+   }
+   if(at<b.coverUntil&&eligible)return false;
+   (b.skippedCover??=[]).push(b.substituteAgent);
+   b.history.push(b.substituteAgent+': приглашение отозвано. Временный доступ закрыт.');clearCover(b);b.staffIssue=true;b.agentAvailable=false;changed=true;
+  }
+  const start=atTime(b.date,b.time);
+  if(!b.staffIssue||replacementMode(b)!=='auto'||at<start-(b.agentAbsenceId?600000:0)||at>=start+bookingLength(b)*60000)return changed;
+  const c=replacementCandidates(b,root,reverse)[0];
+  if(!c)return changed;
+  inviteCover(b,c,at,false);return true;
  }
  function responseStage(state,b){if(b.state!=='pending')return '';const start=b.requestedAt||Date.now(),meeting=atTime(b.date,b.time),at=Date.now();const escalation=deadline(state.agent,start,meeting,25),reminder=deadline(state.agent,start,meeting,15);return escalation&&at>=escalation?'25 рабочих минут: заявка передана администратору':reminder&&at>=reminder?'15 рабочих минут: напоминание агенту':'Ответ агента — до 30 рабочих минут';}
  function reserveState(b){const until=atTime(b.date,b.time),at=Date.now(),holding=b.state==='confirmed'&&!b.noShowReview&&!b.startConfirmedAt;return holding&&((until-at<=10*60000&&until+bookingLength(b)*60000>at)||(b.delayed&&serviceFaultFor(b)&&b.clientReadyAt&&at>=until))?{places:1,total:readPolicy().paidCapacity}:null;}
@@ -1073,5 +1159,5 @@
   const query=new URLSearchParams();if(scenario)query.set('scenario',scenario);if(otherView)query.set('demoAgent','kristy');
   return page + (query.toString()?'?'+query.toString():'') + '#' + hash;
  }
- window.BookingPreview = {confirmedAbsence,agentAbsenceSummary,clientConfirmBookedStart,clientMarkReady,clientBookingProtection,clientMovePolicy,clientAppealNoShow,noShowProtectionForClient,standardNoShowAdvance,bookingPolicy:readPolicy,bookingAdvance,responseStage,bookingEligibility,clientPayBooking,clientCancelBooking,booking46Action,replacementCandidates,adminRole,canAdminEdit,reserveState,expertId,partnerName,otherView,get slotLength(){return slotLength;},labels,now,today,addDays,minutes,time,clone,same,active,bookingLength,bookingConflicts,visibleStatus,holdDescription,proposalDeadline,proposalDescription,needsOutcomeCheck,effective,availability,occupied,alternatives,dayRows,calendarEvents,calendarBookings,scheduleConflicts,actions,read,readPolicy,readForProfile,watch,perform,answerReschedule,approveRescheduleException,saveSchedule,savePrice,addProfile,removeProfile,hasLiveSession,emergencyRemove,clientDelayAction,resetClientConflict,inspectTransfer,transferProfile,addCity,defaultInterests,deadline,requestBooking,requestBookedStart,cancelOwnRequest,canRequest,weekOf,getWeek,changeWeek,pauseBookings,plainSchedule,link};
+ window.BookingPreview = {confirmedAbsence,agentAbsenceSummary,clientConfirmBookedStart,clientMarkReady,clientBookingProtection,clientMovePolicy,clientAppealNoShow,noShowProtectionForClient,standardNoShowAdvance,bookingPolicy:readPolicy,bookingAdvance,responseStage,bookingEligibility,clientPayBooking,clientCancelBooking,booking46Action,replacementMode,replacementCandidates,adminRole,canAdminEdit,reserveState,expertId,partnerName,otherView,get slotLength(){return slotLength;},labels,now,today,addDays,minutes,time,clone,same,active,bookingLength,bookingConflicts,visibleStatus,holdDescription,proposalDeadline,proposalDescription,needsOutcomeCheck,effective,availability,occupied,alternatives,dayRows,calendarEvents,calendarBookings,scheduleConflicts,actions,read,readPolicy,readForProfile,watch,perform,answerReschedule,approveRescheduleException,saveSchedule,savePrice,addProfile,removeProfile,hasLiveSession,emergencyRemove,clientDelayAction,resetClientConflict,inspectTransfer,transferProfile,addCity,defaultInterests,deadline,requestBooking,requestBookedStart,cancelOwnRequest,canRequest,weekOf,getWeek,changeWeek,pauseBookings,plainSchedule,link};
 })();

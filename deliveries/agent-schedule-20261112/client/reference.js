@@ -329,20 +329,23 @@ function showBooking() {
       (proposal.needsAdminApproval && !proposal.adminApprovedAt
         ? '. После вашего согласия новое время будет подтверждено дополнительно. До подтверждения действует прежнее время. Цена и аванс сохранятся.'
         : '. До вашего согласия действует прежнее время. Цена и аванс сохранятся.');
-    for (const button of root.querySelectorAll('[data-booking-answer]')) button.disabled = Boolean(proposal.acceptedAt);
+    for (const button of root.querySelectorAll('[data-booking-answer]')) {button.disabled = Boolean(proposal.acceptedAt||proposal.awaitAgent);button.hidden=!!proposal.awaitAgent;}
+    if(proposal.awaitAgent)find('#booking-proposal-time').textContent=dateLabel(time)+' · '+zoneLabel()+'. Ждём ответа агента до '+dateLabel(new Date(proposal.expiresAt))+'. До подтверждения действует прежнее время.';
     if (proposal.acceptedAt) find('#booking-proposal-time').textContent = dateLabel(time) + ' · Время уточняется.';
   }
   if (booking) {
     find('#booking-result h3').textContent = booking.delayed ? 'Начало встречи задерживается' : ({pending:'Ожидает подтверждения', processing:booking.prepaymentMode==='full'?'Ожидает резервирования кредитов':'Ожидает оплаты', confirmed:'Запись подтверждена',cancelled:'Встреча отменена'})[booking.state] || model.labels[booking.state];
     find('#booking-result-time').textContent = (profile?.name || 'Эксперт') + ' · ' + dateLabel(bookingInstant(booking)) + ' · ' + zoneLabel();
     find('#booking-result-due').textContent = booking.state === 'pending' ? 'Ответ до ' + dateLabel(new Date(booking.deadlineAt)) + '.' : booking.state==='cancelled' ? (booking.refundStatus==='complete'?'На ваш баланс возвращено '+booking.refundAmount+' '+creditWord(booking.refundAmount)+'.':booking.refundStatus==='processing'?'Возврат неиспользованного аванса в обработке.':'Дополнительных списаний нет.') : booking.deadline;
+    if(booking.state==='confirmed'&&booking.substituteAgent)find('#booking-result-due').textContent=booking.coverOpenedAt?'К встрече подключился другой консультант. Цена и диалог сохранены. Вы можете отказаться без потерь.':'Подключаем другого консультанта. Ожидание бесплатно. Вы можете перенести или отменить встречу без потерь.';
+    else if(booking.state==='confirmed'&&booking.staffIssue)find('#booking-result-due').textContent='Ищем свободного консультанта. Ожидание бесплатно. Доступны перенос или полный возврат.';
     find('#booking-result-price').textContent = booking.acceptedPrice + ' ' + creditWord(booking.acceptedPrice) + ' за минуту.' + (booking.advancePaid && Number.isFinite(booking.advanceAmount) ? ' Аванс: ' + booking.advanceAmount + ' ' + creditWord(booking.advanceAmount) + '.' : '');
     find('#booking-cancel-request').hidden = booking.state !== 'pending';
     find('#booking-back-list').hidden = records.length < 2;
     find('#booking-start-confirm').hidden = true; find('#booking-result-actions').hidden = false;
     find('#booking-start-request').hidden = true;
     find('#booking-start-status').textContent = booking.startRequest ? 'Запрос отправлен. Платное время начнётся после подтверждения эксперта.' : '';
-    if(booking.delayed) find('#booking-delay-message').textContent = booking.clientChoice==='wait' ? 'Вы решили подождать. Сообщим, когда эксперт сможет начать. Время ожидания не оплачивается.' : booking.clientSuggestion ? 'Ваше предложение отправлено. Сообщим, когда время будет подтверждено. Прежняя цена сохранится.' : (policy.rescheduleMode==='disabled'?'Эксперт сможет подключиться позже. Вы можете подождать или отменить встречу. Время ожидания не оплачивается.':policy.rescheduleMode==='manual'?'Эксперт сможет подключиться позже. Вы можете подождать, обратиться в поддержку или отменить встречу. Время ожидания не оплачивается.':'Эксперт сможет подключиться позже. Вы можете подождать, выбрать другое время или отменить встречу. Время ожидания не оплачивается; цена останется прежней.');
+    if(booking.delayed) find('#booking-delay-message').textContent = booking.clientChoice==='wait' ? 'Вы решили подождать. Сообщим, когда эксперт сможет начать. Время ожидания не оплачивается.' : booking.proposal?.awaitAgent ? 'Ваше предложение отправлено. Сообщим, когда время будет подтверждено. Прежняя цена сохранится.' : (policy.rescheduleMode==='disabled'?'Эксперт сможет подключиться позже. Вы можете подождать или отменить встречу. Время ожидания не оплачивается.':policy.rescheduleMode==='manual'?'Эксперт сможет подключиться позже. Вы можете подождать, обратиться в поддержку или отменить встречу. Время ожидания не оплачивается.':'Эксперт сможет подключиться позже. Вы можете подождать, выбрать другое время или отменить встречу. Время ожидания не оплачивается; цена останется прежней.');
     updateBooking46Result(booking);
   } else {
     buildSlots();
@@ -565,7 +568,7 @@ find('#booking-delay-wait').addEventListener('click',()=>{
 find('#booking-delay-move').addEventListener('click',()=>{
   const booking=model.readForProfile(bookingProfile).entries.find(item=>item.id===currentBookingId);
   const rescheduleMode=booking?.policySnapshot?.rescheduleMode || model.readPolicy().rescheduleMode;
-  if(model.clientMovePolicy?.(booking)?.remaining===0){find('#booking46-action-status').textContent='Доступны не более двух успешных переносов по вашей инициативе. Дальнейшее изменение — через поддержку.';return;}
+  if(model.clientMovePolicy?.(booking)?.remaining===0){find('#booking46-action-status').textContent='Лимит переносов исчерпан. Можно оставить запись или отменить её по действующим условиям.';return;}
   if(rescheduleMode!=='consent'){find('#booking-delay-message').textContent='Чтобы изменить время, обратитесь в поддержку.';return;}
   movingBookingId=currentBookingId;selectedInstant=null;
   find('#booking-duration').value=String(booking46Duration(booking));find('#booking-duration').disabled=true;
@@ -573,7 +576,7 @@ find('#booking-delay-move').addEventListener('click',()=>{
   find('#booking-result').hidden=true;bookingForm.hidden=false;
   find('#booking-price').textContent=(booking?.acceptedPrice??0)+' кредитов/мин';
   find('#booking-payment').textContent=booking?.advancePaid?'предоплата сохранится':'оплата по прежним условиям';
-  find('#booking-form [type=submit]').textContent='Предложить время';
+  find('#booking-form [type=submit]').textContent=booking.confirmationMode==='manual'?'Предложить время':'Подтвердить перенос';
   buildSlots();renderDays();renderTimes();find('#booking-title').focus();
 });
 find('#booking-delay-cancel').addEventListener('click',()=>{
@@ -660,7 +663,7 @@ function updateBooking46Result(booking){
  find('#booking46-chat').href=chat.pathname+chat.search;
  find('#booking46-cancel-confirm').hidden=true;
  if(booking.delayed||booking.transferConflict)find('#booking-start-status').textContent='Ожидание бесплатно. Можно выбрать новое время или отменить встречу без удержания.';
- else if(booking.state==='confirmed')find('#booking-start-status').textContent='Откройте чат и согласуйте начало вручную. Время ожидания не оплачивается. За 5 минут до конца — предупреждение; продление по согласию при свободном времени.';
+ else if(booking.state==='confirmed')find('#booking-start-status').textContent='Откройте чат и согласуйте начало вручную. Время ожидания не оплачивается. За 5 минут до конца — предупреждение; вы сможете выбрать доступное продление.';
  updateBooking46NoShow(booking);
  updateBooking46R5Record(booking);
  updateBooking46Arrival(booking);
@@ -757,10 +760,11 @@ function updateBooking46R5Record(booking){
  find('#booking46-mark-ready').hidden=booking.state!=='confirmed'||Boolean(booking.clientReadyAt)||configScenario==='arrival';
  if(booking.clientReadyAt)find('#booking46-action-status').textContent='Вы на месте с '+dateLabel(new Date(booking.clientReadyAt))+(booking.serviceStartedAt?'.':'. Оплата ещё не началась.');
  const policy=model.clientMovePolicy?.(booking),notice=find('#booking46-r5-record');notice.hidden=!policy;
- if(policy){notice.textContent='Переносы по вашей инициативе: '+policy.used+' из '+policy.limit+'. Осталось '+policy.remaining+'.'+(policy.lateLiability?' При отмене сохраняется ранее возникшее удержание '+policy.lateLiability+' кредитов, даже после переноса.':' Прежняя запись действует до согласия на новое время.');if(policy.remaining===0)find('#booking46-reschedule').disabled=true;else find('#booking46-reschedule').disabled=false;}
+ if(policy){notice.textContent=policy.serviceExempt?'Перенос по инициативе сервиса не расходует ваш лимит.':'Переносы по вашей инициативе: '+policy.used+' из '+policy.limit+'. '+(policy.remaining?'Осталось '+policy.remaining+'.':'Лимит исчерпан. Можно оставить запись или отменить её по действующим условиям.')+(policy.lateLiability?' При отмене сохраняется ранее возникшее удержание '+policy.lateLiability+' кредитов, даже после переноса.':policy.remaining?' Прежняя запись действует до согласия на новое время.':'');if(policy.remaining===0)find('#booking46-reschedule').disabled=true;else find('#booking46-reschedule').disabled=false;}
 }
 function booking46ArrivalNew(){const low=new URLSearchParams(location.search).get('funds')==='low';const state={trial:low?0:3,rate:10,kind:'ontime',ready:false,readyAt:null,chatOpened:false,closed:false,clientAgreed:false,agentAgreed:false,started:false,paused:false,finished:false,elapsed:0,current:0,extension:0,compensation:false,schedule:'free',balance:low?70:300,otherChat:false,remainder:false,serviceDelayed:false,needsTopup:false,message:'',payStage:'',pack:0,pauseEnd:null,pauseSeconds:booking46PauseSeconds()};
  const step=new URLSearchParams(location.search).get('step');
+ if(step==='extend')Object.assign(state,{trial:0,current:25,elapsed:25,readyAt:0,ready:true,agentAgreed:true,clientAgreed:true,started:true,balance:600,schedule:'booking',message:'Консультация идёт.'});
  if(low&&['active','empty','last'].includes(step)){
   const spent=step==='empty'?7:step==='last'?28:2;
   Object.assign(state,{current:spent,elapsed:spent,readyAt:0,ready:true,agentAgreed:true,clientAgreed:true,started:true,balance:step==='last'?290:70,message:'Консультация идёт.'});
@@ -771,10 +775,18 @@ function booking46ArrivalNew(){const low=new URLSearchParams(location.search).ge
 function booking46ArrivalPlan(state){
  const delays={ontime:[0,0],client:[5,0],agent:[0,7],both:[5,10]},[expectedClient,agent]=delays[state.kind]||delays.ontime,client=Math.max(expectedClient,state.readyAt??0);
  const start=Math.max(client,agent),duration=30-client,desiredEnd=start+duration;
- const limit=state.schedule==='busy'?30:['break','booking'].includes(state.schedule)?40:Infinity;
+ const rules=model.readPolicy();
+ const limit=state.schedule==='busy'?30:state.schedule==='break'?40:state.schedule==='booking'?60-Math.max(5,rules.paidCapacity===1?rules.reserveMinutes:0):Infinity;
  const compensationNeeded=desiredEnd>30,compensated=compensationNeeded&&state.compensation&&desiredEnd<=limit;
  const end=(compensated?desiredEnd:30)+state.extension;
  return {client,agent,start,duration,desiredEnd,end,limit,compensationNeeded,compensated,minutes:Math.max(0,end-start),cost:Math.max(0,end-start-state.trial)*state.rate,compensationBlocked:compensationNeeded&&(!state.compensation||desiredEnd>limit)};
+}
+function booking46Extensions(state,plan,booking){
+ const left=plan.end-state.current;
+ if(!state.started||state.paused||state.closed||state.finished||state.payStage||left<=0||left>5)return [];
+ const policy=model.readPolicy();
+ if(!policy.paidCapacity)return [];
+ return (booking?.policySnapshot?.extensions||policy.extensions).filter(n=>plan.end+n<=plan.limit);
 }
 function booking46ArrivalClock(minute){return model.time(15*60+minute);}
 function booking46Budget(s,plan,available){
@@ -879,7 +891,7 @@ function updateBooking46Arrival(booking){
  topUp.textContent=state.needsTopup?'Выбрать пакет для продления':'Выбрать пакет';
  booking46PaymentView(state,plan,{credits,left,trial},amount);
  find('#booking46-arrival-billing').textContent=(state.started?'Первый ответ получен. ':'Оплата не началась. ')+'Сейчас '+booking46ArrivalClock(state.current)+'. Фактическое время '+state.elapsed+' мин, пробных '+Math.min(state.trial,state.elapsed)+', платных '+Math.max(0,state.elapsed-state.trial)+'. Итого '+billed+' кредитов. '+(prepaid?'Из внесённых средств зачтётся '+Math.min(prepaid,billed)+', дополнительная оплата '+Math.max(0,billed-prepaid)+' кредитов.':'')+(state.finished?' Осталось на балансе '+credits+' кредитов.':'')+' Ожидание и паузы не оплачиваются. Конец '+booking46ArrivalClock(plan.end)+' не сдвигается автоматически.';
- find('#booking46-arrival-warning').textContent=state.started&&!state.finished&&plan.end-state.current<=5?'До конца '+Math.max(0,plan.end-state.current)+' мин. При необходимости согласуйте продление.':state.clientAgreed&&!state.started?'Ожидаем первый ответ агента после его согласия, не дольше 2 минут. Это ожидание бесплатно.':'';
+ find('#booking46-arrival-warning').textContent=state.started&&!state.finished&&plan.end-state.current<=5?'До конца '+Math.max(0,plan.end-state.current)+' мин. Без продления оплата остановится в срок.':state.clientAgreed&&!state.started?'Ожидаем первый ответ агента. Ожидание бесплатно.':'';
  const afterStart=state.started||state.closed||state.finished;
  for(const id of ['booking46-r5-record','booking46-policy-copy','booking-start-status','booking-result-due','booking-result-price']){
   const node=find('#'+id);
@@ -896,7 +908,7 @@ function updateBooking46Arrival(booking){
  const inactive=state.closed||state.finished, paying=['choose','checkout'].includes(state.payStage);
  find('#booking46-arrival-chat').disabled=inactive||state.started;
  find('#booking46-arrival-compensation').disabled=inactive||state.started;
- find('#booking46-arrival-schedule').disabled=inactive||state.started;
+ find('#booking46-arrival-schedule').value=state.schedule;find('#booking46-arrival-schedule').disabled=inactive||state.started;
  find('#booking46-arrival-ready').disabled=inactive||state.ready;
  find('#booking46-arrival-clock').disabled=inactive||state.ready;
  find('#booking46-arrival-agree').disabled=inactive||paying||!state.ready||state.clientAgreed||state.started||state.otherChat||!playable||(plan.compensationBlocked&&!state.remainder)||state.serviceDelayed;
@@ -907,7 +919,11 @@ function updateBooking46Arrival(booking){
  find('#booking46-arrival-finish').hidden=inactive||!state.started;
  find('#booking46-arrival-refuse').hidden=afterStart;
  find('#booking46-arrival-no-start').hidden=afterStart;
- find('#booking46-arrival-extension').closest('.booking46-arrival-controls').hidden=inactive||state.paused||!state.started;
+ const selectExtension=find('#booking46-arrival-extension'),before=selectExtension.value;
+ const choices=booking46Extensions(state,plan,booking);
+ selectExtension.closest('.booking46-arrival-controls').hidden=!choices.length;
+ selectExtension.replaceChildren(...choices.map(n=>new Option('+'+n+' мин · до '+booking46ArrivalClock(plan.end+n)+' · '+n*state.rate+' кредитов',String(n))));
+ if(choices.includes(Number(before)))selectExtension.value=before;
  find('#booking46-arrival-pause').disabled=inactive||paying||!state.started||!playable;
  find('#booking46-arrival-pause').textContent=state.paused?'Продолжить':'Пауза';
  find('#booking46-arrival-finish').disabled=inactive||!state.started;
@@ -916,7 +932,7 @@ function updateBooking46Arrival(booking){
  topUp.hidden=inactive||!amount||!!state.payStage;
  find('#booking46-arrival-balance').disabled=inactive||state.started||state.clientAgreed||!!state.payStage;find('#booking46-arrival-other-chat').disabled=state.started;
  if(inactive||state.started){find('#booking46-cancel').hidden=true;find('#booking46-reschedule').hidden=true;}
- if(!inactive&&!state.started){find('#booking46-cancel').hidden=false;find('#booking46-reschedule').hidden=false;}
+ if(!inactive&&!state.started){find('#booking46-cancel').hidden=false;find('#booking46-reschedule').hidden=booking.policySnapshot?.rescheduleMode==='disabled';}
 }
 function booking46ArrivalRender(){const booking=model.readForProfile(bookingProfile).entries.find(b=>b.id===currentBookingId);if(booking)updateBooking46Arrival(booking);}
 function booking46ArrivalEvent(action){
@@ -935,8 +951,8 @@ function booking46ArrivalEvent(action){
    booking46PauseForPayment(s,plan.end);s.needsTopup=false;
    s.message='Средства закончились. Списания остановлены.';
   }
-  if(!s.started&&s.clientAgreed&&s.current-s.agreedAt>=2){s.serviceDelayed=true;s.message='Первый ответ не получен за 2 минуты. Ожидание бесплатно. Выберите остаток времени, перенос или возврат без санкций.';}
-  if(s.ready&&!s.clientAgreed&&!s.started&&s.current>=10&&!['pending','checkout'].includes(s.payStage)){
+  if(!s.started&&s.clientAgreed&&(s.current-s.agreedAt)*60>=model.readPolicy().firstReplySeconds){s.serviceDelayed=true;s.clientAgreed=false;s.agentAgreed=false;s.message='Первого ответа нет. Запуск остановлен. Подбираем замену. Можно подождать, перенести встречу или вернуть средства. Ожидание бесплатно.';}
+  if(s.ready&&!s.clientAgreed&&!s.started&&!s.serviceDelayed&&s.current>=10&&!['pending','checkout'].includes(s.payStage)){
    s.closed=true;s.outcome='not-started';s.message='Не начата. Аванс возвращён или резерв снят. Время и место освобождены без неявки и удержания.';
   }
   if(s.pauseEnd!=null&&s.current*60>=s.pauseEnd){
@@ -951,7 +967,13 @@ function booking46ArrivalEvent(action){
   else{booking46PauseForPayment(s,plan.end);s.message='Пауза. Назначенный конец не переносится.';}
  }
  if(action==='finish'&&s.started&&!s.finished){s.finished=true;s.message='Консультация завершена. Учтено только использованное время.';}
- if(action==='extend'){if(!s.started||s.closed||s.finished||s.paused)return;const minutes=Number(find('#booking46-arrival-extension').value),consent=find('#booking46-arrival-extension-consent').checked,candidate=plan.end+minutes,cost=budget.billed+(budget.left-budget.trial+minutes)*s.rate;s.needsTopup=false;if(!consent)s.message='Нужно согласие обеих сторон на продление.';else if(candidate>plan.limit)s.message='Продление пересекает перерыв или следующую бронь с буфером 5 минут.';else if(cost>available){s.needsTopup=minutes;s.message='Для продления недостаточно средств. Текущая встреча сохраняет прежний конец.';}else{s.needsTopup=false;s.extension+=minutes;s.message='Продление на '+minutes+' минут согласовано. Новый конец '+booking46ArrivalClock(candidate)+'.';}}
+ if(action==='extend'){
+  const minutes=Number(find('#booking46-arrival-extension').value),candidate=plan.end+minutes,cost=budget.billed+(budget.left-budget.trial+minutes)*s.rate;
+  s.needsTopup=false;
+  if(!booking46Extensions(s,plan,booking).includes(minutes))s.message='Продление недоступно. Время встречи не изменилось.';
+  else if(cost>available){s.needsTopup=minutes;s.message='Для продления недостаточно средств. После пополнения подтвердите продление отдельно.';}
+  else{s.extension+=minutes;s.message='Вы продлили встречу до '+booking46ArrivalClock(candidate)+'. Тариф прежний.';}
+ }
  if(action==='no-start'){if(s.started||s.closed)return;s.closed=true;s.outcome='not-started';s.message=s.ready?'Не начата. Аванс возвращён или резерв снят, время и платное место освобождены. Неявки и пропуска оплаты нет. Удержания нет: явного отказа не было.':'Вы не отметили явку. Возможность неявки определяется по данным встречи; эта кнопка сама не назначает удержание.';}
  if(action==='refuse'){if(s.started||s.closed)return;s.outcome='not-started';const serviceDelay=plan.agent>plan.client||s.serviceDelayed,paid=booking?.advancePaid?(Number(booking.advanceAmount)||0):0,held=serviceDelay?0:Math.min(paid,30);s.closed=true;s.message='Вы явно отказались от встречи. '+(serviceDelay?'При задержке сервиса санкций нет.':'Удержание по поздней отмене '+held+' кредитов.')+' Оплата консультации не начиналась.';}
  if(s.finished||s.closed){if(s.payStage==='choose')s.payStage='';if(s.payStage==='checkout')s.payStage='pending';}
@@ -962,9 +984,9 @@ for(const [id,action] of [['back','back'],['checkout','checkout'],['paid','paid'
 }
 booking46Pay('packages').addEventListener('change',event=>{booking46ArrivalState.pack=Number(event.target.value);booking46ArrivalRender();});
 for(const action of ['chat','ready','topup','agree','agent-agree','first-reply','minute','pause','finish','extend','no-start','refuse'])find('#booking46-arrival-'+action).addEventListener('click',()=>booking46ArrivalEvent(action));
-find('#booking46-arrival-reset').addEventListener('click',()=>{booking46ArrivalState=booking46ArrivalNew();Object.assign(booking46ArrivalState,{ready:false,readyAt:null,started:false,clientAgreed:false,agentAgreed:false,elapsed:0,current:0,pauseEnd:null,paused:false,message:'',balance:booking46ArrivalState.trial?300:70});find('#booking46-arrival-case').value='ontime';find('#booking46-arrival-clock').value='0';find('#booking46-arrival-compensation').checked=false;find('#booking46-arrival-schedule').value='free';find('#booking46-arrival-balance').value='300';find('#booking46-arrival-other-chat').checked=false;booking46ArrivalRender();});
+find('#booking46-arrival-reset').addEventListener('click',()=>{booking46ArrivalState=booking46ArrivalNew();Object.assign(booking46ArrivalState,{ready:false,readyAt:null,started:false,clientAgreed:false,agentAgreed:false,elapsed:0,current:0,pauseEnd:null,paused:false,schedule:'free',message:'',balance:booking46ArrivalState.trial?300:70});find('#booking46-arrival-case').value='ontime';find('#booking46-arrival-clock').value='0';find('#booking46-arrival-compensation').checked=false;find('#booking46-arrival-schedule').value='free';find('#booking46-arrival-balance').value='300';find('#booking46-arrival-other-chat').checked=false;booking46ArrivalRender();});
 find('#booking46-arrival-case').addEventListener('change',event=>{find('#booking46-arrival-reset').click();booking46ArrivalState.kind=event.target.value;find('#booking46-arrival-clock').value=['client','both'].includes(event.target.value)?'5':'0';find('#booking46-arrival-compensation').checked=false;booking46ArrivalRender();});
-for(const [id,key,kind] of [['compensation','compensation','check'],['schedule','schedule','value'],['balance','balance','number'],['other-chat','otherChat','check']])find('#booking46-arrival-'+id).addEventListener('change',event=>{const state=booking46ArrivalState||(booking46ArrivalState=booking46ArrivalNew());if(state.started||(state.clientAgreed&&key==="balance")){state.message='После начала условия конца меняются только через согласованное продление.';event.target.value=state[key];event.target.checked=Boolean(state[key]);}else state[key]=kind==='check'?event.target.checked:kind==='number'?Number(event.target.value):event.target.value;booking46ArrivalRender();});
+for(const [id,key,kind] of [['compensation','compensation','check'],['schedule','schedule','value'],['balance','balance','number'],['other-chat','otherChat','check']])find('#booking46-arrival-'+id).addEventListener('change',event=>{const state=booking46ArrivalState||(booking46ArrivalState=booking46ArrivalNew());if(state.started||(state.clientAgreed&&key==="balance")){state.message='После начала можно продлить встречу на доступное время.';event.target.value=state[key];event.target.checked=Boolean(state[key]);}else state[key]=kind==='check'?event.target.checked:kind==='number'?Number(event.target.value):event.target.value;booking46ArrivalRender();});
 root.querySelectorAll('[data-arrival-choice]').forEach(button=>button.addEventListener('click',()=>{const state=booking46ArrivalState,choice=button.dataset.arrivalChoice;if(choice==='remainder'){state.remainder=true;state.serviceDelayed=false;state.clientAgreed=false;state.agentAgreed=false;state.message='Выбрано оставшееся время до 15:30. Согласуйте начало; ожидание не оплачивается.';}else{state.closed=true;state.message=choice==='move'?'Запрос переноса сохранён. Новое время требует согласия; прежние условия не меняются.':'Встреча закрыта с возвратом неиспользованных средств без санкций за задержку сервиса.';}booking46ArrivalRender();}));
 
 find('#booking46-mark-ready').addEventListener('click',()=>{const result=model.clientMarkReady?.(currentBookingId,bookingProfile)||{error:'Отметка явки временно недоступна.'};if(!result.error)showBooking();find('#booking46-action-status').textContent=result.error||'Явка отмечена. Ожидание и вход в чат не оплачиваются; начало требует согласий и первого ответа агента.';});
