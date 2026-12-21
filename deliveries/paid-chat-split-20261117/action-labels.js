@@ -1,9 +1,9 @@
 (() => {
   const limit = 18;
   const defaults = {
-    online: {action: 'chat', label: 'Написать в чат'},
+    online: {action: 'chat', label: 'Начать чат'},
     busy: {action: 'wait', label: 'Уведомить меня'},
-    offline: {action: 'wait', label: 'Уведомить меня'}
+    offline: {action: 'booking', label: 'Записаться'}
   };
   const actionLabels = {chat: defaults.online.label, wait: defaults.busy.label, booking: 'Записаться', link: 'Подробнее'};
   function isValid(value) {

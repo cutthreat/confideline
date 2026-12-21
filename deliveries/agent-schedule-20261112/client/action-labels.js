@@ -1,7 +1,7 @@
 (() => {
   const limit = 18;
   const defaults = {
-    online: {action: 'chat', label: 'Написать в чат'},
+    online: {action: 'chat', label: 'Начать чат'},
     busy: {action: 'wait', label: 'Уведомить меня'},
     offline: {action: 'booking', label: 'Записаться'}
   };

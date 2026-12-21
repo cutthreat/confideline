@@ -141,8 +141,13 @@
     button.dataset.open = action.action;
     button.replaceChildren(...original.childNodes); original.replaceWith(button);
     if (action.action === 'booking') {
-      button.disabled = true; button.title = 'Запись пока недоступна';
-      note.textContent = 'Запись пока недоступна'; note.removeAttribute('aria-hidden');
+      if (params.get('calendar') === 'off') {
+        button.disabled = true; button.title = 'Запись пока недоступна';
+        note.textContent = button.title; note.removeAttribute('aria-hidden');
+      } else button.addEventListener('click', event => {
+        event.stopPropagation();
+        location.href = '../../agent-schedule-20261112/client/index.html?confirmation=instant&prepayment=advance&v=booking46r14#booking-' + encodeURIComponent(profile.id);
+      });
     } else if (action.action === 'wait') {
       button.setAttribute('aria-haspopup','dialog'); button.setAttribute('aria-controls','wait');
       button.addEventListener('click', event => { event.stopPropagation(); trigger = button; waitProfile = profile.id; waitKind = activeSubscription(profile.id)?.kind || (profile.status === 'offline' ? 'online' : 'slot'); showWait(); dialog.showModal(); find('#wait-title').focus(); });

@@ -10,7 +10,7 @@ const messages = find('.messages');
 const draft = find('#draft-message');
 const demoTime = find('#demo-time');
 const previewTime = new URLSearchParams(location.search).get('time');
-if (['cover','funds-checkout','funds-expired','short-funds','funds-paused','funds-resumed','absent','await-reply','reply-paused','client-busy','delay','both-late','trial-bill','extension-blocked','early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show-reminder','no-show-unclear','no-show-fallback','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
+if (['extension-transfer','cover','funds-checkout','funds-expired','short-funds','funds-paused','funds-resumed','absent','await-reply','reply-paused','client-busy','delay','both-late','trial-bill','extension-blocked','early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show-reminder','no-show-unclear','no-show-fallback','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
 let reserveLead=10, nsRules={};
 try {
  const savedPolicy=JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat')||'{}');
@@ -64,7 +64,7 @@ const bookingStages = [
   {status: 'Перенесена по согласию клиента', action: 'Клиент согласился на перенос', at: '14:57'},
   {status: 'Отменена', action: 'Отменить учебную запись', at: '14:58'},
 ];
-const clockLabel = () => ({cover:'15:00','funds-checkout':'15:02','funds-expired':fundsDeadline(7),'short-funds':'15:00','funds-paused':'15:07','funds-resumed':'15:10','absent':'15:00','await-reply':'15:00','reply-paused':'15:02','client-busy':'15:00','delay':'15:05','both-late':'15:10','trial-bill':'15:30','extension-blocked':'15:25',early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show-reminder':'15:05','no-show-unclear':'15:10','no-show-fallback':'15:10','no-show':'15:10', 'no-show-confirmed':'15:10', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
+const clockLabel = () => ({'extension-transfer':extension46?.clock||'15:35',cover:'15:00','funds-checkout':'15:02','funds-expired':fundsDeadline(7),'short-funds':'15:00','funds-paused':'15:07','funds-resumed':'15:10','absent':'15:00','await-reply':'15:00','reply-paused':'15:02','client-busy':'15:00','delay':'15:05','both-late':'15:10','trial-bill':'15:30','extension-blocked':'15:25',early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show-reminder':'15:05','no-show-unclear':'15:10','no-show-fallback':'15:10','no-show':'15:10', 'no-show-confirmed':'15:10', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
 let activeThread = initialThread;
 let nextConversation = 101;
 
@@ -77,14 +77,14 @@ function element(tag, text, className) {
 
 function fundsLimit(){
  const n=Number(nsRules['Settings[paidSessionManualPauseSeconds]']);
- return Number.isSafeInteger(n)&&n>0?n:300;
+ return Number.isSafeInteger(n)&&n>0?Math.min(n,300):300;
 }
 function fundsDeadline(min){
  const s=Math.min(1800,min*60+fundsLimit());
  return '15:'+String(Math.floor(s/60)).padStart(2,'0')+(s%60?':'+String(s%60).padStart(2,'0'):'');
 }
 function isLive(id) {
-  return id === initialThread && ['short-funds','funds-checkout','funds-paused','funds-resumed','ongoing','starting','due','multiple','none','paused','ending','extended'].includes(demoTime.value);
+  return id === initialThread && ['extension-transfer','short-funds','funds-checkout','funds-paused','funds-resumed','ongoing','starting','due','multiple','none','paused','ending','extended'].includes(demoTime.value);
 }
 
 function placeAlert() {
@@ -321,6 +321,46 @@ find('#demo-booking').addEventListener('click', event => {
   find('#demo-feedback').textContent = text;
 });
 
+let extension46={step:0,mode:policyParams.get('replacement')==='manual'?'manual':'auto',candidate:true,assigned:false,client:false,paid:false};
+function showExtension46(){
+  const c=extension46;
+  c.clock=c.step<2?'15:35':c.waited?'16:27':'16:25';
+  demoTime.selectedOptions[0].textContent=c.clock+' · Продление и передача следующих броней';
+  find('#session-label').textContent='Платная консультация · до '+(c.paid?'16:45':'16:30');
+  bookingAlert.replaceChildren();bookingAlert.setAttribute('aria-live','polite');
+  const panel=element('div');panel.style.cssText='display:grid;gap:6px;min-width:0';bookingAlert.append(panel);
+  const say=t=>panel.append(element('span',t));
+  const actions=element('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:6px;min-width:0';
+  const btn=(label,fn)=>{const b=element('button',label,'btn btn-default');b.type='button';b.style.cssText='white-space:normal;max-width:100%;text-align:left';b.onclick=()=>{fn();showExtension46();bookingAlert.querySelector('button')?.focus()};actions.append(b);};
+  panel.append(element('strong','Продление · следующие записи'));
+  say('Платный чат с 15:00. Следующие записи в 15:45–16:15 и 16:30–17:00.');
+  if(c.step===0){
+    say('15:35 · текущий разговор продолжается. До первой записи 10 минут — ищем замену.');
+    btn('Режим: '+(c.mode==='auto'?'автоматический':'вручную администратором'),()=>{c.mode=c.mode==='auto'?'manual':'auto'});
+    btn('Замена: '+(c.candidate?'доступна':'не найдена'),()=>{c.candidate=!c.candidate});
+    btn('Найти замену первой записи',()=>{c.step=1;c.assigned=c.mode==='auto'&&c.candidate});
+  }else if(c.step===1){
+    if(!c.client)say(c.assigned?(c.mode==='auto'?'Замена назначена автоматически.':'Администратор назначил замену.')+' Нужно согласие клиента записи 15:45.':c.candidate?'Кандидат найден. Ожидается решение администратора.':'Свободной замены нет. Администратор получил уведомление. Продление пока недоступно.');
+    if(c.candidate&&!c.assigned)btn('Администратор назначил замену',()=>{c.assigned=true});
+    if(c.assigned&&!c.client)btn('Клиент записи 15:45 согласен',()=>{c.client=true});
+    if(c.assigned&&c.client){say('Первая запись передана с согласия клиента. Текущий платный чат продолжается.');btn('16:20 · найти кандидата второй записи',()=>{c.step=2;c.assigned=false;c.client=false});}
+  }else if(c.step===2){
+    say('16:20 · кандидат найден за 10 минут. 16:25 · текущий клиент просит ещё 15 платных минут, до 16:45. Продление пока не подтверждено.');
+    say('До записи на 16:30 осталось 5 минут. Передать встречу?');
+    btn('Передать встречу',()=>{c.step=3;c.assigned=c.mode==='auto'});
+    btn('Проведу самостоятельно',()=>{c.step=5});
+    btn('16:27 · 2 минуты без ответа',()=>{c.waited=true;c.step=3;c.assigned=c.mode==='auto'});
+  }else if(c.step===3){
+    if(!c.client)say((c.waited?'Основной агент не ответил за 2 минуты. Считаем это его согласием. ':'Агент согласен на передачу. ')+(c.assigned?(c.mode==='auto'?'Замена назначена автоматически.':'Замена назначена администратором.'):'Ожидается назначение администратором.')+' Требуется отдельное согласие клиента записи 16:30.');
+    if(!c.assigned)btn('Администратор назначил замену',()=>{c.assigned=true});
+    if(c.assigned&&!c.client)btn('Клиент записи 16:30 согласен',()=>{c.client=true});
+    if(c.assigned&&c.client&&!c.paid){say('Обе записи обеспечены заменами. Дополнительные 15 минут ещё не оплачены.');btn('Клиент подтверждает оплату ещё 15 минут',()=>{c.paid=true;c.step=4});}
+  }else if(c.step===4){
+    say('Продление оплачено и подтверждено до 16:45. Обе следующие записи переданы с согласием клиентов. Перерыв до 16:50. Ближайший собственный старт по сетке — 17:00.');
+  }else say('Передача отклонена. Продление до 16:45 не подтверждено. Для самостоятельной встречи в 16:30 нужен перерыв с 16:25: администратор согласует решение с текущим клиентом. Его оплаченный сеанс автоматически не прерывается.');
+  btn('Начать заново',()=>{extension46={step:0,mode:c.mode,candidate:true,assigned:false,client:false,paid:false}});
+  panel.append(actions);
+}
 let cover46=null;
 function showCover46(limit,wait){
   const update=()=>{
@@ -367,26 +407,20 @@ function showCover46(limit,wait){
       const msg=element('p','Анна · перевод с итальянского\nХотела бы обсудить, как начать разговор с партнёром.','bubble');
       box.append(title,element('p','15:00–15:30 · Только эта встреча · 10 кредитов/мин'),msg,status);box.showModal();
       const fallback=()=>end('Запуск остановлен. Списаний нет. Доступ закрыт.');
-      c.client=setTimeout(()=>{
-        if(c.phase!=='waiting'||cover46!==c)return;
-        status.textContent='Клиент согласен на замену и готов начать. Ожидание бесплатно.';
-        btn(box,'Подтвердить готовность',e=>{
-          e.currentTarget.remove();c.phase='ready';c.deadline=Date.now()+wait*1000;
-          c.wait=setTimeout(fallback,wait*1000);
-          status.textContent='До первого ответа списаний нет. На ответ '+wait+' с.';
-          const area=element('textarea','');area.setAttribute('aria-label','Ответ клиенту');area.placeholder='Ответ клиенту';box.append(area);area.focus();
-          const send=btn(box,'Отправить',()=>{
-            if(!area.value.trim()||c.phase==='closed')return;
-            if(c.phase==='ready'&&Date.now()>=c.deadline){fallback();return}
-            if(c.phase==='ready'){
-              clearTimeout(c.wait);c.phase='live';status.textContent='Консультация началась с первого ответа. Передача другому агенту закрыта.';
-              btn(box,'Завершить встречу',()=>{c.done=true;end('Встреча завершена. Временный доступ закрыт.');});
-            }
-            area.before(element('p',area.value.trim(),'bubble'));area.value='';send.disabled=true;area.focus();
-          });
+      btn(box,'Клиент подтверждает старт с другим исполнителем',e=>{
+        e.currentTarget.remove();c.phase='waiting';
+        status.textContent='Клиент согласен на замену. Ждём готовности агента, максимум 2 минуты от более позднего из времени записи и запроса клиента. Ожидание бесплатно.';
+        c.wait=setTimeout(fallback,120000);
+        btn(box,'Агент готов · сервер запускает встречу',e=>{
+          if(c.phase!=='waiting')return;
+          e.currentTarget.remove();clearTimeout(c.wait);c.phase='live';
+          status.textContent='Обе стороны готовы после согласия. Сервер запустил таймер. Первый ответ не влияет на старт. Передача после старта запрещена.';
+          const area=element('textarea','');area.setAttribute('aria-label','Ответ клиенту');box.append(area);
+          const send=btn(box,'Отправить',()=>{if(!area.value.trim())return;area.before(element('p',area.value.trim(),'bubble'));area.value='';send.disabled=true;});
           send.disabled=true;area.addEventListener('input',()=>send.disabled=!area.value.trim());
+          btn(box,'Завершить встречу',()=>{c.done=true;end('Встреча завершена. Временный доступ закрыт.');});
         });
-      },1500);
+      });
     });
   };
   update();
@@ -411,21 +445,22 @@ function renderDemoTime() {
     btn.type='button';btn.addEventListener('click',fn);root.append(btn);
   };
   const jump=(label,key)=>act(label,()=>{demoTime.value=key;renderDemoTime()});
-  const secs=Number(nsRules.firstReplySeconds||120);
+  const secs=120;
   const wait=secs%60===0?secs/60+' мин':secs+' с';
-  if(state==='cover'){showCover46(limit,secs);return;}
+  if(state==='extension-transfer'){showExtension46();return;}
+  if(state==='cover'){showCover46(limit,120);return;}
   if(cover46){clearInterval(cover46.timer);clearTimeout(cover46.wait);clearTimeout(cover46.client);cover46.box?.remove();cover46=null;}
   const cases={
     'absent':['Запись на эту смену закрыта','Подтверждён невыход агента. Предложения на это время недоступны по всем его анкетам. Существующие встречи сохранены для администратора.'],
-    'await-reply':['Клиент на месте · ждёт первого ответа','Запуск подтверждён. Занято одно место. Пока агент не ответил, пробные минуты сохранены и списаний нет.'],
-    'short-funds':['Встреча до 15:30','Отсчёт начался с первого ответа. Клиент может пополнить баланс прямо в чате.'],
+    'await-reply':['Запрос запуска получен · явка зафиксирована','Явка фиксируется до проверки средств и доступности. Агент штатно на смене. После согласия и готовности обеих сторон сервер запустит таймер; первый ответ не является условием. Ожидание агента до 15:02.'],
+    'short-funds':['Встреча до 15:30','Таймер запущен сервером по готовности обеих сторон после согласия. На первый платный запуск нужно 5 минут с учётом аванса. Выбор пакета в чате не останавливает разговор.'],
     'funds-checkout':['Клиент перешёл к оплате · пауза до '+fundsDeadline(2),'Прошло 2 платные минуты. Место сохранено. Ждём, пока клиент продолжит разговор. Время паузы не оплачивается.'],
     'funds-paused':['Пауза на пополнение до '+fundsDeadline(7),'Прошло 7 платных минут. Списания остановлены, одно место занято. Клиент сам возобновит разговор. Повторный переход к оплате не меняет срок.'],
     'funds-expired':['Место освобождено в '+fundsDeadline(7),'Клиент не возобновил разговор. В расчёте 7 платных минут. Позднее зачисление не возобновляет сеанс.'],
     'funds-resumed':['Встреча продолжается до 15:30','Клиент пополнил баланс и продолжил разговор. Осталось 20 минут. За три минуты паузы списаний нет.'],
-    'reply-paused':['Пауза · ответа нет '+wait,'Запуск остановлен. Замену подбирает система или назначает администратор. Клиент может ждать, перенести встречу или отказаться с полным возвратом. Списано 0.'],
-    'delay':['Клиент ждёт с 15:00 · агент занят','У клиента приоритет. Ожидание бесплатно. Предыдущий разговор продолжается. Администратор получил сигнал о задержке. Замена на одну встречу — автоматически или по решению администратора, в зависимости от настроек записи.'],
-    'both-late':['Клиент пришёл в 15:05 · ответ в 15:10','При свободном графике предложите 25 минут до 15:35. Если продлить окно нельзя, согласуйте остаток, перенос или полный возврат до начала услуги.'],
+    'reply-paused':['15:02 · агент не готов','Предельное ожидание 2 минуты истекло. При известной недоступности подмена запускается сразу. Замену подбирает система или назначает администратор; клиент явно подтверждает старт с другим исполнителем. Клиент может ждать, перенести встречу или отказаться с полным возвратом. Списано 0.'],
+    'delay':['15:02 · срок готовности агента истёк','Предел — 2 минуты от более позднего из времени записи и запроса клиента. При известной недоступности подмена сразу. Ожидание бесплатно. Предыдущий разговор продолжается. Администратор получил сигнал о задержке. Замена на одну встречу — автоматически или по решению администратора, в зависимости от настроек записи.'],
+    'both-late':['Клиент запросил запуск в 15:05 · предел ожидания 15:07','В 15:07 требуется разовая подмена, если агент не готов. При готовности обеих сторон в 15:05 возможно 25 минут до 15:30 с перерывом до 15:35; следующая запись начинается по сетке в 15:45. Если продлить окно нельзя, согласуйте остаток, перенос или полный возврат до начала услуги.'],
     'client-busy':['У клиента уже есть платная консультация','Второй запуск недоступен, в том числе во время пробы, паузы или восстановления связи. Клиент может закончить текущий разговор и вернуться к записи.'],
     'trial-bill':['30 минут · 3 пробные · 27 платных','27 × 10 = 270 кредитов. '+({none:'С баланса списано 270.',full:'Из резерва 300 освобождено 30.'}[find('#demo-prepayment').value]||'Аванс 60 зачтён. Доплата 210 кредитов.')],
     'extension-blocked':['Продлить нельзя · следующая запись','В 15:30 платная часть завершится. Перерыв и место следующего клиента сохраняем. Списаний за продление нет.']
@@ -433,7 +468,7 @@ function renderDemoTime() {
   if(cases[state]){
     const [title,note]=cases[state];
     bookingAlert.append(element('strong',title),element('span',note));
-    if(state==='short-funds'){find('#session-label').textContent='Консультация до 15:30';jump('Клиент перешёл к оплате','funds-checkout');jump('Средства закончились','funds-paused');}
+    if(state==='short-funds'){act('Выбрать пакет в чате',()=>bookingAlert.append(element('p','Пакет выбран. Таймер продолжает идти; пауза начнётся только при переходе к отдельной оплате или нулевом балансе.')));find('#session-label').textContent='Консультация до 15:30';jump('Клиент перешёл к оплате','funds-checkout');jump('Средства закончились','funds-paused');}
     if(state==='funds-checkout')find('#session-label').textContent='Пауза до '+fundsDeadline(2);
     if(state==='funds-expired')find('#session-label').textContent='Встреча завершена';
     if(state==='funds-paused'){
@@ -442,10 +477,10 @@ function renderDemoTime() {
      jump('Время паузы истекло','funds-expired');
     }
     if(state==='funds-resumed')find('#session-label').textContent='Консультация · осталось 20 мин';
-    if(state==='await-reply')jump('Нет ответа '+wait,'reply-paused');
+    if(state==='await-reply'){jump('Агент не готов 2 минуты','reply-paused');jump('Агент недоступен · разовая подмена','cover');act('Запросить первый платный запуск',()=>{const prepaid=find('#demo-prepayment').value==='none'?0:60;const balance=element('input');balance.type='number';balance.min='0';balance.value='0';balance.setAttribute('aria-label','Доступный баланс в кредитах');bookingAlert.append(element('span','Явка уже зафиксирована. Тариф 10 кредитов/мин. На первый запуск нужно 50 кредитов с учётом аванса '+prepaid+'.'),balance);act('Обе стороны готовы · проверить средства',()=>{if(Number(balance.value)+prepaid<50){bookingAlert.append(element('p','Не хватает средств на первые 5 минут. Явка сохранена. Пополните баланс.'));return;}demoTime.value='short-funds';renderDemoTime();});});}
     if(state==='absent'){const a=element('a','Затронутые встречи');a.href='../admin/partner.html?scenario=agent-absent#bookings';bookingAlert.append(a)}
-    if(state==='delay'){const a=element('a','Открыть запись');a.href='../admin/partner.html?scenario=agent-delay#bookings';bookingAlert.append(a)}
-    if(state==='reply-paused'||state==='await-reply')find('#session-label').textContent=state==='reply-paused'?'Пауза · списано 0':'До первого ответа · списано 0';
+    if(state==='delay'){jump('Пригласить разовую замену','cover');const a=element('a','Открыть запись');a.href='../admin/partner.html?scenario=agent-delay#bookings';bookingAlert.append(a)}
+    if(state==='reply-paused'||state==='await-reply')find('#session-label').textContent=state==='reply-paused'?'Пауза · списано 0':'Ожидание готовности · списано 0';
     return;
   }
 
@@ -460,7 +495,7 @@ function renderDemoTime() {
     const refund=(paid?'Все '+paid+' кредитов снова доступны. ':'Списаний нет. ')+'Неявка не засчитана.';
     const view=state==='no-show'?auto?'no-show-confirmed':manual?'no-show-unclear':'no-show-fallback':state;
     const details={
-      'no-show-reminder':['Клиенту отправлено напоминание','Ждём отметку «Я на месте». Место сохранено, оплата не началась.'],
+      'no-show-reminder':['Клиенту отправлено напоминание','Клиент ещё не запросил начало и не открыл пополнение из записи. Место сохранено, оплата не началась.'],
       'no-show-confirmed':['Клиент не явился · закрыто автоматически','Агент был готов, чат доступен. '+result],
       'no-show-unclear':['На проверке у администратора','До решения удержания и отметки нет. Если за '+hours+' ч с начала нет решения, возвращаем всю сумму.'],
       'no-show-fallback':['Закрыто без удержания','Ручной разбор выключен. '+refund],

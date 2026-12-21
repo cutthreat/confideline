@@ -74,15 +74,15 @@
     if (!selected) return;
     const mode = selected.value;
     const advance = document.getElementById('advance-field');
-    if (advance) advance.hidden = mode === 'none';
-    const unit = form.querySelector('[name="advanceUnit"]');
-    ['advancePercent','advanceMinutes'].forEach(name => {
-      const control = form.querySelector(`[name="${name}"]`);
-      if (control && unit) { control.closest('.form-group').hidden = name === 'advancePercent' && unit.value !== 'percent'; control.required = !control.closest('.form-group').hidden; }
-    });
-    const override = form.querySelector('[name="agentOverride"]');
-    const agent = form.querySelector('[name="overrideAgent"]');
-    if (override && agent) { agent.disabled = override.value === 'inherit'; agent.required = !agent.disabled; }
+    if (advance && form.elements.advanceUnit) {
+      const f=form.elements, percent=f.advanceUnit.value==='percent';
+      document.getElementById('booking-percent-group').hidden=!percent;
+      f.advancePercent.disabled=!percent;
+      document.getElementById('booking-advance-label').textContent=percent?'Минимальный аванс, мин':'Аванс, мин';
+      const example=Math.min(30,Math.max(+f.advanceMinutes.value,percent?30*Number(f.advancePercent.value)/100:0));
+      const reason=mode==='full'?'Для удержаний используем расчётный аванс. ':mode==='none'?'Этот расчёт нужен только при обязательном авансе после неявок. ':'';
+      document.getElementById('booking-advance-hint').textContent=reason+'Пример для 30 мин по 10 кредитов за минуту. Аванс — '+(Math.round(example*1000)/100)+' кр. Максимум — стоимость встречи.';
+    }
     const ns = document.getElementById('no-show-summary');
     if(ns){
       const fields=form.elements, auto=fields.noShowAuto.value==='1', manual=fields.noShowManualReview.value==='1';
