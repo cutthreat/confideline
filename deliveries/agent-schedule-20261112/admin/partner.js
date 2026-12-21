@@ -522,6 +522,11 @@
  root.addEventListener('click',e=>{
   const trigger=e.target.closest('[data-b46]');if(!trigger)return;
   const action=trigger.dataset.b46,id=Number($('#booking-detail')?.dataset.bookingId);
+  if(action==='substitute'&&!$('#booking46-substitute')?.value){
+   const msg=$('#booking46-case-message')||$('#booking46-message');
+   if(msg)msg.textContent='Сначала выберите свободного агента.';
+   $('#booking46-substitute')?.focus();return;
+  }
   const result=model.booking46Action(id,action,{date:$('#booking46-shift-date')?.value,from:$('#booking46-shift-from')?.value,to:$('#booking46-shift-to')?.value,agent:$('#booking46-substitute')?.value,reason:$('#booking46-review-reason')?.value,note:action==='shift-absent'?$('#booking46-shift-reason')?.value:action==='reverse-no-show'?$('#booking46-reverse-note')?.value:$('#booking46-review-note')?.value,percent:$('#booking46-review-percent')?.value});
   const message=$('#booking46-case-message')||$('#booking46-message');
   if(result.error){if(message)message.textContent=result.error;return;}

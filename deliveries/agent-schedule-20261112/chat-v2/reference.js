@@ -10,7 +10,7 @@ const messages = find('.messages');
 const draft = find('#draft-message');
 const demoTime = find('#demo-time');
 const previewTime = new URLSearchParams(location.search).get('time');
-if (['funds-checkout','funds-expired','short-funds','funds-paused','funds-resumed','absent','await-reply','reply-paused','client-busy','delay','both-late','trial-bill','extension-blocked','early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show-reminder','no-show-unclear','no-show-fallback','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
+if (['cover','funds-checkout','funds-expired','short-funds','funds-paused','funds-resumed','absent','await-reply','reply-paused','client-busy','delay','both-late','trial-bill','extension-blocked','early','reserve','ready','released','ongoing','starting','due','multiple','none','paused','ending','ended','extended','no-show-reminder','no-show-unclear','no-show-fallback','no-show','no-show-confirmed','no-show-disputed','no-show-expired'].includes(previewTime)) demoTime.value = previewTime;
 let reserveLead=10, nsRules={};
 try {
  const savedPolicy=JSON.parse(localStorage.getItem('confideline-integrated-settings-v2-chat')||'{}');
@@ -64,7 +64,7 @@ const bookingStages = [
   {status: 'Перенесена по согласию клиента', action: 'Клиент согласился на перенос', at: '14:57'},
   {status: 'Отменена', action: 'Отменить учебную запись', at: '14:58'},
 ];
-const clockLabel = () => ({'funds-checkout':'15:02','funds-expired':fundsDeadline(7),'short-funds':'15:00','funds-paused':'15:07','funds-resumed':'15:10','absent':'15:00','await-reply':'15:00','reply-paused':'15:02','client-busy':'15:00','delay':'15:05','both-late':'15:10','trial-bill':'15:30','extension-blocked':'15:25',early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show-reminder':'15:05','no-show-unclear':'15:10','no-show-fallback':'15:10','no-show':'15:10', 'no-show-confirmed':'15:10', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
+const clockLabel = () => ({cover:'15:00','funds-checkout':'15:02','funds-expired':fundsDeadline(7),'short-funds':'15:00','funds-paused':'15:07','funds-resumed':'15:10','absent':'15:00','await-reply':'15:00','reply-paused':'15:02','client-busy':'15:00','delay':'15:05','both-late':'15:10','trial-bill':'15:30','extension-blocked':'15:25',early: '14:49', reserve:'14:50', ready:'15:00', released:'15:30', ongoing: '14:55', starting: '14:58', due: '15:00', multiple: '14:55', none: '15:00', paused:'14:55', ending:'15:25', ended:'15:30', extended:'15:30', 'no-show-reminder':'15:05','no-show-unclear':'15:10','no-show-fallback':'15:10','no-show':'15:10', 'no-show-confirmed':'15:10', 'no-show-disputed':'15:20', 'no-show-expired':'15:00'}[demoTime.value]);
 let activeThread = initialThread;
 let nextConversation = 101;
 
@@ -321,6 +321,76 @@ find('#demo-booking').addEventListener('click', event => {
   find('#demo-feedback').textContent = text;
 });
 
+let cover46=null;
+function showCover46(limit,wait){
+  const update=()=>{
+    bookingAlert.replaceChildren();
+    const txt=(tag,s)=>bookingAlert.append(element(tag,s));
+    if(!limit){txt('strong','Платный чат отключён');return;}
+    if(!cover46){
+      cover46={until:Date.now()+30000,phase:'invite'};
+      cover46.timer=setInterval(()=>{if(cover46?.phase==='invite')tick()},500);
+    }
+    const c=cover46;
+    const btn=(parent,title,fn)=>{
+      const el=element('button',title,'btn btn-default');el.type='button';
+      el.addEventListener('click',fn);parent.append(el);return el;
+    };
+    const end=reason=>{
+      if(cover46!==c)return;
+      clearInterval(c.timer);clearTimeout(c.wait);clearTimeout(c.client);
+      if(c.box){c.box.close();c.box.remove();c.box=null}
+      c.phase='closed';c.result=reason;update();
+    };
+    function tick(){
+      if(cover46!==c||c.phase!=='invite')return;
+      if(Date.now()>=c.until){end('Срок приглашения истёк. Доступ закрыт.');return;}
+      const timer=bookingAlert.querySelector('time');
+      if(timer)timer.textContent='На открытие '+Math.ceil((c.until-Date.now())/1000)+' с';
+    }
+    if(c.phase==='closed'){
+      txt('strong',c.result);
+      if(!c.done)txt('span',nsRules.replacementMode==='manual'?'Администратор получил уведомление.':'Система ищет следующего агента.');
+      btn(bookingAlert,'Повторить пример',()=>{cover46=null;update()});return;
+    }
+    if(c.phase!=='invite'){txt('strong','Встреча открыта · временный доступ');return;}
+    txt('strong','Замена на одну встречу · 15:00–15:30');
+    txt('span','Итальянский · отношения');txt('time','');tick();
+    if(c.phase!=='invite')return;
+    btn(bookingAlert,'Открыть встречу',()=>{
+      if(Date.now()>=c.until||c.phase!=='invite'||cover46!==c){tick();return;}
+      clearInterval(c.timer);c.phase='waiting';update();
+      const box=c.box=document.createElement('dialog');box.className='cover46';box.setAttribute('aria-label','Консультация по записи');
+      box.addEventListener('cancel',e=>e.preventDefault());reference.append(box);
+      const title=element('h2','Анна С. · Алиса Берг');
+      const status=element('p','Ждём подтверждения клиента. Время ожидания бесплатно.');status.setAttribute('role','status');
+      const msg=element('p','Анна · перевод с итальянского\nХотела бы обсудить, как начать разговор с партнёром.','bubble');
+      box.append(title,element('p','15:00–15:30 · Только эта встреча · 10 кредитов/мин'),msg,status);box.showModal();
+      const fallback=()=>end('Запуск остановлен. Списаний нет. Доступ закрыт.');
+      c.client=setTimeout(()=>{
+        if(c.phase!=='waiting'||cover46!==c)return;
+        status.textContent='Клиент согласен на замену и готов начать. Ожидание бесплатно.';
+        btn(box,'Подтвердить готовность',e=>{
+          e.currentTarget.remove();c.phase='ready';c.deadline=Date.now()+wait*1000;
+          c.wait=setTimeout(fallback,wait*1000);
+          status.textContent='До первого ответа списаний нет. На ответ '+wait+' с.';
+          const area=element('textarea','');area.setAttribute('aria-label','Ответ клиенту');area.placeholder='Ответ клиенту';box.append(area);area.focus();
+          const send=btn(box,'Отправить',()=>{
+            if(!area.value.trim()||c.phase==='closed')return;
+            if(c.phase==='ready'&&Date.now()>=c.deadline){fallback();return}
+            if(c.phase==='ready'){
+              clearTimeout(c.wait);c.phase='live';status.textContent='Консультация началась с первого ответа. Передача другому агенту закрыта.';
+              btn(box,'Завершить встречу',()=>{c.done=true;end('Встреча завершена. Временный доступ закрыт.');});
+            }
+            area.before(element('p',area.value.trim(),'bubble'));area.value='';send.disabled=true;area.focus();
+          });
+          send.disabled=true;area.addEventListener('input',()=>send.disabled=!area.value.trim());
+        });
+      },1500);
+    });
+  };
+  update();
+}
 function renderDemoTime() {
   const resume=demoTime.querySelector('option[value="funds-resumed"]');
   if(resume)resume.disabled=fundsLimit()<=180;
@@ -343,6 +413,8 @@ function renderDemoTime() {
   const jump=(label,key)=>act(label,()=>{demoTime.value=key;renderDemoTime()});
   const secs=Number(nsRules.firstReplySeconds||120);
   const wait=secs%60===0?secs/60+' мин':secs+' с';
+  if(state==='cover'){showCover46(limit,secs);return;}
+  if(cover46){clearInterval(cover46.timer);clearTimeout(cover46.wait);clearTimeout(cover46.client);cover46.box?.remove();cover46=null;}
   const cases={
     'absent':['Запись на эту смену закрыта','Подтверждён невыход агента. Предложения на это время недоступны по всем его анкетам. Существующие встречи сохранены для администратора.'],
     'await-reply':['Клиент на месте · ждёт первого ответа','Запуск подтверждён. Занято одно место. Пока агент не ответил, пробные минуты сохранены и списаний нет.'],
